@@ -1,0 +1,432 @@
+--- a/AfxHookSource2/MirvPovCore.cpp
++++ b/AfxHookSource2/MirvPovCore.cpp
+@@ -24,6 +24,11 @@
+ #include "WrpConsole.h"
+ #include "../shared/AfxConsole.h"
+ #include "../shared/binutils.h"
++#include "../shared/StringTools.h"
++#include "../deps/release/Detours/src/detours.h"
++#include <map>
++#include <string>
++#include <vector>
+ #include "SchemaSystem.h"
+ 
+ #include "../deps/release/prop/cs2/sdk_src/public/cdll_int.h"
+@@ -383,12 +388,13 @@
+     void ** renderer = nullptr;
+     void ** worldManager = nullptr;
+     FragFrameGetWorld_t getWorld = nullptr;
+-    int32_t traceSlot = 0, wetSlot = 0;
+-    int32_t trace = 0, rain = 0, ripple = 0, direction = 0, coverage = 0, drying = 0;
++    int32_t traceSlot = 0, wetSlot = 0, frostSlot = 0;
++    int32_t trace = 0, frost = 0, rain = 0, ripple = 0, direction = 0, coverage = 0, drying = 0;
+ } g_FragFrameRainCode;
+ int g_FragFrameRainState = 0; // 0 not resolved, 1 ready, -1 unsupported client build
+ bool g_FragFrameRainEnabled = false, g_FragFrameRainApplied = false, g_FragFrameRainDirty = false;
+-float g_FragFrameRainAmount = 1.0f, g_FragFrameRainCoverage = 1.0f, g_FragFrameRainDrying = 0.0f;
++float g_FragFrameRainAmount = 1.0f, g_FragFrameRainCoverage = 1.0f, g_FragFrameRainDrying = 0.0f, g_FragFrameRainRipple = 1.0f;
++bool g_FragFrameFrost = false;
+ SOURCESDK::CS2::CBaseHandle g_FragFrameRainEntity;
+ 
+ bool FragFrameRain_Resolve()
+@@ -412,6 +418,8 @@
+     c.getWorld = (FragFrameGetWorld_t)target(39);
+     c.trace = value(14);
+     c.traceSlot = value(27);
++    c.frost = value(73);
++    c.frostSlot = value(86);
+     c.drying = value(133);
+     c.coverage = value(141);
+     c.direction = value(156);
+@@ -449,8 +457,9 @@
+     // Coverage 0 keeps everything dry, except on maps with their own rain.
+     const bool own = on && (0 < g_FragFrameRainCoverage || !*(bool *)(e + c.trace));
+     (*(FragFrameSetRainTrace_t *)(vtable + c.traceSlot))(renderer, world, on || *(bool *)(e + c.trace));
++    (*(FragFrameSetRainTrace_t *)(vtable + c.frostSlot))(renderer, world, (on && g_FragFrameFrost) || *(bool *)(e + c.frost));
+     (*(FragFrameSetWetness_t *)(vtable + c.wetSlot))(renderer, world,
+-        own ? g_FragFrameRainAmount : number(c.rain), number(c.ripple), number(c.direction),
++        own ? g_FragFrameRainAmount : number(c.rain), own ? g_FragFrameRainRipple : number(c.ripple), number(c.direction),
+         own ? g_FragFrameRainCoverage : number(c.coverage), own ? g_FragFrameRainDrying : number(c.drying));
+     return true;
+ }
+@@ -484,7 +493,7 @@
+ }
+ }
+ 
+-CON_COMMAND(mirv_fragframe_rain, "FRAGFRAME: native rain wetness on weapons: <coverage 0..1> [rain] [drying] | -1 (off). Weapons keep the state they were created with, so enable it before playdemo.")
++CON_COMMAND(mirv_fragframe_rain, "FRAGFRAME: native rain wetness on weapons: <coverage 0..1> [rain] [drying] [ripple] [frost 0|1] | -1 (off). Weapons keep the state they were created with, so enable it before playdemo.")
+ {
+     const int argc = args->ArgC();
+     if(2 <= argc) {
+@@ -494,12 +503,119 @@
+             g_FragFrameRainCoverage = coverage;
+             g_FragFrameRainAmount = 3 <= argc ? (float)atof(args->ArgV(2)) : 1.0f;
+             g_FragFrameRainDrying = 4 <= argc ? (float)atof(args->ArgV(3)) : 0.0f;
++            g_FragFrameRainRipple = 5 <= argc ? (float)atof(args->ArgV(4)) : 1.0f;
++            g_FragFrameFrost = 6 <= argc && 0 != atoi(args->ArgV(5));
+         }
+         g_FragFrameRainDirty = true;
+         FragFrameRain_OnFrame();
+     }
+     advancedfx::Message("mirv_fragframe_rain enabled=%i applied=%i supported=%i\n",
+         g_FragFrameRainEnabled ? 1 : 0, g_FragFrameRainApplied ? 1 : 0, g_FragFrameRainState);
++}
++
++// FRAGFRAME: avatars of the demo's players from files, for those the client itself has no picture for (muted players).
++// CS2 already knows how to take a player's avatar from the server. The function which does that is asked first;
++// here it also answers for the players listed by mirv_fragframe_avatar. The user's mute list is not touched.
++namespace {
++constexpr char kFragFrameAvatarPattern[] =
++    "40 53 48 83 EC 20 48 8B D9 8B 49 24 8B D1 81 E2 00 00 F0 00 76 36 81 FA 00 00 B0 00 73 2E 8B C1 C1 F8 18 FF C8 83 F8 03 77 22";
++constexpr size_t kFragFrameAvatarBytes = 1024 * 1024;
++typedef bool (__fastcall * FragFrameServerAvatar_t)(unsigned char * self);
++typedef void (__fastcall * FragFrameSetImage_t)(void * panel, void * buffer, void * info);
++typedef void * (__fastcall * FragFrameBufferCtor_t)(void * self, const void * data, int size, unsigned char flags);
++typedef void (__fastcall * FragFrameBufferSeekPut_t)(void * self, int type, int offset);
++FragFrameServerAvatar_t g_FragFrameServerAvatar = nullptr;
++FragFrameSetImage_t g_FragFrameSetImage = nullptr;
++FragFrameBufferCtor_t g_FragFrameBufferCtor = nullptr;
++FragFrameBufferSeekPut_t g_FragFrameBufferSeekPut = nullptr;
++int g_FragFrameAvatarState = 0; // 0 not hooked, 1 ready, -1 unsupported client build
++bool g_FragFrameAvatarDebug = false;
++std::map<uint64_t, std::vector<unsigned char>> g_FragFrameAvatars;
++
++bool FragFrameAvatar_Show(unsigned char * self, const unsigned char * data, int size)
++{
++    __try {
++        void * panel = *(void **)(self + 0x40);
++        if(nullptr == panel) return false;
++        alignas(16) unsigned char buffer[0x100] = {};
++        g_FragFrameBufferCtor(buffer, data, size, 8);
++        g_FragFrameBufferSeekPut(buffer, 1, size);
++        alignas(16) unsigned char info[0x100] = {};
++        *(int64_t *)(info + 0x08) = -1;
++        *(int32_t *)(info + 0x10) = 64;
++        *(int32_t *)(info + 0x14) = 64;
++        *(float *)(info + 0x18) = -1.0f;
++        g_FragFrameSetImage(panel, buffer, info);
++        // No picture was made of the file: the client goes on with its own ways.
++        if(nullptr == *(void **)((unsigned char *)panel + 0xC8)) return false;
++        *(self + 0x48) = 1;
++        return true;
++    } __except(EXCEPTION_EXECUTE_HANDLER) { return false; }
++}
++
++bool __fastcall FragFrameAvatar_Hook(unsigned char * self)
++{
++    const uint64_t steamId = *(uint64_t *)(self + 0x20);
++    const auto it = g_FragFrameAvatars.find(steamId);
++    const bool shown = g_FragFrameAvatars.end() != it && FragFrameAvatar_Show(self, it->second.data(), (int)it->second.size());
++    if(g_FragFrameAvatarDebug) advancedfx::Message("mirv_fragframe_avatar %llu own=%i\n", steamId, shown ? 1 : 0);
++    return shown || g_FragFrameServerAvatar(self);
++}
++
++bool FragFrameAvatar_Resolve()
++{
++    if(0 != g_FragFrameAvatarState) return 0 < g_FragFrameAvatarState;
++    HMODULE client = GetModuleHandleW(L"client.dll"), tier0 = GetModuleHandleW(L"tier0.dll");
++    if(nullptr == client || nullptr == tier0) return false;
++    g_FragFrameAvatarState = -1;
++    Afx::BinUtils::ImageSectionsReader sections(client);
++    if(sections.Eof()) return false;
++    const auto text = sections.GetMemRange();
++    const auto match = Afx::BinUtils::FindPatternString(text, kFragFrameAvatarPattern);
++    if(match.IsEmpty()) return false;
++    if(!Afx::BinUtils::FindPatternString(Afx::BinUtils::MemRange(match.Start + 1, text.End), kFragFrameAvatarPattern).IsEmpty()) return false;
++    const auto inside = [&](size_t address, size_t size) { return text.Start <= address && address + size <= text.End; };
++    // mov rcx,rbx; call <server avatar>; test al,al
++    const auto p = (unsigned char *)match.Start;
++    if(!inside(match.Start, 0x60) || 0 != memcmp(p + 0x4C, "\x48\x8B\xCB\xE8", 4) || 0 != memcmp(p + 0x54, "\x84\xC0", 2)) return false;
++    const auto server = p + 0x54 + *(int32_t *)(p + 0x50);
++    // mov rcx,rbx; call <set image from a file in memory>
++    if(!inside((size_t)server, 0x150) || 0 != memcmp(server + 0x139, "\x48\x8B\xCB\xE8", 4)) return false;
++    const auto image = server + 0x141 + *(int32_t *)(server + 0x13D);
++    if(!inside((size_t)image, 1)) return false;
++    g_FragFrameBufferCtor = (FragFrameBufferCtor_t)GetProcAddress(tier0, "??0CUtlBuffer@@QEAA@PEBXHW4BufferFlags_t@0@@Z");
++    g_FragFrameBufferSeekPut = (FragFrameBufferSeekPut_t)GetProcAddress(tier0, "?SeekPut@CUtlBuffer@@QEAAXW4SeekType_t@1@H@Z");
++    if(nullptr == g_FragFrameBufferCtor || nullptr == g_FragFrameBufferSeekPut) return false;
++    g_FragFrameSetImage = (FragFrameSetImage_t)image;
++    g_FragFrameServerAvatar = (FragFrameServerAvatar_t)server;
++    DetourTransactionBegin();
++    DetourUpdateThread(GetCurrentThread());
++    DetourAttach(&(PVOID &)g_FragFrameServerAvatar, FragFrameAvatar_Hook);
++    if(NO_ERROR != DetourTransactionCommit()) return false;
++    g_FragFrameAvatarState = 1;
++    return true;
++}
++}
++
++CON_COMMAND(mirv_fragframe_avatar, "FRAGFRAME: player avatar from a file: <steamId64> <jpg or png file> | clear | debug 0|1. Use it before playdemo.")
++{
++    const int argc = args->ArgC();
++    if(2 == argc && 0 == _stricmp(args->ArgV(1), "clear")) g_FragFrameAvatars.clear();
++    else if(3 == argc && 0 == _stricmp(args->ArgV(1), "debug")) { g_FragFrameAvatarDebug = 0 != atoi(args->ArgV(2)); FragFrameAvatar_Resolve(); }
++    else if(3 == argc) {
++        const uint64_t steamId = _strtoui64(args->ArgV(1), nullptr, 10);
++        std::wstring path;
++        std::vector<unsigned char> data(kFragFrameAvatarBytes);
++        FILE * file = nullptr;
++        size_t size = 0;
++        if(UTF8StringToWideString(args->ArgV(2), path) && 0 == _wfopen_s(&file, path.c_str(), L"rb") && file) {
++            size = fread(data.data(), 1, data.size(), file);
++            fclose(file);
++        }
++        data.resize(size);
++        if(0 != steamId && 0 < size && size < kFragFrameAvatarBytes && FragFrameAvatar_Resolve()) g_FragFrameAvatars[steamId] = std::move(data);
++    }
++    advancedfx::Message("mirv_fragframe_avatar count=%i supported=%i\n", (int)g_FragFrameAvatars.size(), g_FragFrameAvatarState);
+ }
+ 
+ void MirvPov_OnFrameStageBefore(int frameStage)
+--- a/AfxHookSource2/SchemaSystem.h
++++ b/AfxHookSource2/SchemaSystem.h
+@@ -119,6 +119,10 @@
+ 		ptrdiff_t m_hViewEntity = 0; // CHandle< CBaseEntity >
+ 	} CPlayer_CameraServices;
+ 
++	struct C_BasePlayerWeapon {
++		ptrdiff_t m_iClip1 = -1; // int32, optional
++	} C_BasePlayerWeapon;
++
+ 	struct CPlayer_WeaponServices {
+ 		ptrdiff_t m_hActiveWeapon = 0; // CHandle< CBasePlayerWeapon >
+ 	} CPlayer_WeaponServices;
+--- a/AfxHookSource2/SchemaSystem.cpp
++++ b/AfxHookSource2/SchemaSystem.cpp
+@@ -152,6 +152,7 @@
+ 	bOk = bOk && getOffset(&g_clientDllOffsets.C_BasePlayerPawn.m_pObserverServices, "client.dll", "C_BasePlayerPawn", "m_pObserverServices");
+ 	bOk = bOk && getOffset(&g_clientDllOffsets.C_BasePlayerPawn.m_pCameraServices, "client.dll", "C_BasePlayerPawn", "m_pCameraServices");
+ 	bOk = bOk && getOffset(&g_clientDllOffsets.CPlayer_WeaponServices.m_hActiveWeapon, "client.dll", "CPlayer_WeaponServices", "m_hActiveWeapon");
++	getOffset(&g_clientDllOffsets.C_BasePlayerWeapon.m_iClip1, "client.dll", "C_BasePlayerWeapon", "m_iClip1");
+ 	bOk = bOk && getOffset(&g_clientDllOffsets.CPlayer_CameraServices.m_hViewEntity, "client.dll", "CPlayer_CameraServices", "m_hViewEntity");
+ 	bOk = bOk && getOffset(&g_clientDllOffsets.CPlayer_ObserverServices.m_iObserverMode, "client.dll", "CPlayer_ObserverServices", "m_iObserverMode");
+ 	bOk = bOk && getOffset(&g_clientDllOffsets.CPlayer_ObserverServices.m_hObserverTarget, "client.dll", "CPlayer_ObserverServices", "m_hObserverTarget");
+--- a/AfxHookSource2/ViewModel.cpp
++++ b/AfxHookSource2/ViewModel.cpp
+@@ -1,6 +1,7 @@
+ #include "ViewModel.h"
+ #include "Globals.h"
+ #include "addresses.h"
++#include "FragFrameMotion.h"
+ 
+ #include <cstddef>
+ #include "../deps/release/Detours/src/detours.h"
+@@ -48,6 +49,7 @@
+         if (g_MirvViewmodel.enabledZ) pViewmodelOffsets[2] = g_MirvViewmodel.offsetZ; // z
+ 		if (g_MirvViewmodel.enabledFOV) pFov[0] = g_MirvViewmodel.fovValue;
+     }
++    if (pViewmodelOffsets != nullptr) FragFrameMotion_OnViewmodel(pViewmodelOffsets);
+ };
+ 
+ typedef bool(__fastcall *g_OriginalHandFunc_t)(int64_t param_1);
+--- a/AfxHookSource2/main.cpp
++++ b/AfxHookSource2/main.cpp
+@@ -24,6 +24,7 @@
+ #include "MirvFix.h"
+ #include "MirvTime.h"
+ #include "MirvPovCore.h"
++#include "FragFrameMotion.h"
+ 
+ #include "../deps/release/prop/AfxHookSource/SourceSdkShared.h"
+ #include "../deps/release/prop/AfxHookSource/SourceInterfaces.h"
+@@ -660,6 +661,8 @@
+ 	float *pFov = (float*)((unsigned char *)ThisCViewSetup + AFXADDR_GET(cs2_client_CViewSetup_m_flFov_offset));
+ 	float *pViewOrigin = (float*)((unsigned char *)ThisCViewSetup + AFXADDR_GET(cs2_client_CViewSetup_m_vecOrigin_offset));
+ 	float *pViewAngles = (float*)((unsigned char *)ThisCViewSetup + AFXADDR_GET(cs2_client_CViewSetup_m_angView_offset));
++
++	FragFrameMotion_OnView(curTime, pViewOrigin, pViewAngles, *pFov);
+ 
+ 	int width = *pWidth;
+ 	int height = *pHeight;
+--- a/AfxHookSource2/CMakeLists.txt
++++ b/AfxHookSource2/CMakeLists.txt
+@@ -250,6 +250,7 @@
+     ClientEntitySystem.cpp
+     ClientEntitySystem.h
+ 
++    FragFrameMotion.cpp
+     MirvPovCore.cpp
+     MirvPovCore.h
+     MirvPovMvpMusic.cpp
+--- /dev/null
++++ b/AfxHookSource2/FragFrameMotion.h
+@@ -0,0 +1,5 @@
++#pragma once
++
++// FRAGFRAME: camera and weapon motion for local demo recording.
++void FragFrameMotion_OnView(float curTime, const float * origin, float * angles, float fov);
++void FragFrameMotion_OnViewmodel(float * offsets);
+--- /dev/null
++++ b/AfxHookSource2/FragFrameMotion.cpp
+@@ -0,0 +1,171 @@
++#include "stdafx.h"
++
++// FRAGFRAME: smooth view, jumps and landings, weapon inertia and recoil on top of the recorded player's own view.
++// Everything is computed from demo time and from the game's own camera, so a clip looks the same at any capture rate.
++
++#include "FragFrameMotion.h"
++
++#include "ClientEntitySystem.h"
++#include "MirvPovCore.h"
++#include "SchemaSystem.h"
++#include "WrpConsole.h"
++#include "../shared/AfxConsole.h"
++
++#include <algorithm>
++#include <math.h>
++
++namespace {
++constexpr float kPi = 3.14159265f;
++
++struct Settings {
++    // All powers are parts of 1. Zero is off.
++    float breathing = 0, strafe = 0, jump = 0;
++    float weapon = 0, inertia = 0, weaponCamera = 0;
++    int recoilStyle = 0;
++    float recoil = 0, recoilCamera = 0;
++    bool Any() const { return 0 != breathing || 0 != strafe || 0 != jump || 0 != weapon || 0 != recoil; }
++} g_Settings;
++
++struct Spring {
++    float x = 0, v = 0;
++    void Step(float target, float speed, float damping, float dt)
++    {
++        v += (speed * speed * (target - x) - 2 * damping * speed * v) * dt;
++        x += v * dt;
++    }
++};
++
++struct State {
++    bool valid = false;
++    float time = 0, yaw = 0, pitch = 0;
++    float origin[3] = {};
++    float side = 0, forward = 0, up = 0;  // units per second, smoothed
++    float yawRate = 0, pitchRate = 0;     // degrees per second, smoothed
++    float walk = 0;                       // phase of steps
++    float fall = 0;                       // fastest recent fall
++    Spring roll, lean, land, swayX, swayZ, kick;
++    int weapon = -1, clip = -1;
++} g_State;
++
++float g_Offsets[3] = {};
++
++float AngleDelta(float a, float b) { float d = fmodf(a - b, 360.0f); return 180 < d ? d - 360 : d < -180 ? d + 360 : d; }
++float Limit(float v, float limit) { return (std::max)(-limit, (std::min)(limit, v)); }
++
++int FiredShots()
++{
++    const ptrdiff_t offset = g_clientDllOffsets.C_BasePlayerWeapon.m_iClip1;
++    if(offset <= 0) return 0;
++    __try {
++        CEntityInstance * pawn = GetObservedPlayerPawn();
++        if(nullptr == pawn) return 0;
++        const auto handle = pawn->GetActiveWeaponHandle();
++        CEntityInstance * weapon = handle.IsValid() ? GetEntityFromIndex(handle.GetEntryIndex()) : nullptr;
++        if(nullptr == weapon) { g_State.weapon = -1; return 0; }
++        const int id = handle.ToInt(), clip = *(int *)((unsigned char *)weapon + offset);
++        const int shots = id == g_State.weapon && clip < g_State.clip && g_State.clip - clip <= 2 ? 1 : 0;
++        g_State.weapon = id;
++        g_State.clip = clip;
++        return shots;
++    } __except(EXCEPTION_EXECUTE_HANDLER) { return 0; }
++}
++
++void Step(float dt)
++{
++    auto & s = g_State;
++    const auto & o = g_Settings;
++    s.roll.Step(Limit(s.side / 250, 1.2f), 9, 1, dt);
++    s.lean.Step(Limit(s.up / 300, 1.5f), 10, 0.9f, dt);
++    s.land.Step(0, 15, 0.45f, dt);
++    s.swayX.Step(Limit(-s.yawRate / 220, 1.3f), 13, 0.6f, dt);
++    s.swayZ.Step(Limit(s.pitchRate / 220, 1.0f), 13, 0.6f, dt);
++    // 0 springy, 1 soft, 2 sharp
++    static const float speed[] = { 24, 13, 36 }, damping[] = { 0.32f, 1, 0.9f };
++    s.kick.Step(0, speed[o.recoilStyle], damping[o.recoilStyle], dt);
++}
++}
++
++void FragFrameMotion_OnView(float curTime, const float * origin, float * angles, float fov)
++{
++    if(!g_Settings.Any()) { g_State = State(); g_Offsets[0] = g_Offsets[1] = g_Offsets[2] = 0; return; }
++    auto & s = g_State;
++    const auto & o = g_Settings;
++    const float dt = curTime - s.time;
++    const float dx = origin[0] - s.origin[0], dy = origin[1] - s.origin[1], dz = origin[2] - s.origin[2];
++    // A seek, another player or a respawn starts from rest.
++    if(!s.valid || dt < 0 || 0.25f < dt || 80 * 80 < dx * dx + dy * dy + dz * dz) {
++        s = State();
++        s.valid = true;
++        s.time = curTime;
++        for(int i = 0; i < 3; ++i) s.origin[i] = origin[i];
++        s.pitch = angles[0]; s.yaw = angles[1];
++        FiredShots();
++        return;
++    }
++    if(0 < dt) {
++        const float yaw = angles[1] * kPi / 180;
++        const float side = (dx * sinf(yaw) - dy * cosf(yaw)) / dt, forward = (dx * cosf(yaw) + dy * sinf(yaw)) / dt, up = dz / dt;
++        const float slow = 1 - expf(-dt / 0.05f), quick = 1 - expf(-dt / 0.03f);
++        s.side += (Limit(side, 400) - s.side) * slow;
++        s.forward += (Limit(forward, 400) - s.forward) * slow;
++        const float before = s.up;
++        s.up += (Limit(up, 700) - s.up) * quick;
++        s.yawRate += (Limit(AngleDelta(angles[1], s.yaw) / dt, 1500) - s.yawRate) * slow;
++        s.pitchRate += (Limit(AngleDelta(angles[0], s.pitch) / dt, 1500) - s.pitchRate) * slow;
++        // Ducking also moves the eyes, at a lower speed than a real fall.
++        s.fall = (std::min)(s.up, s.fall);
++        if(s.fall < -170 && -60 < s.up && before <= s.up) { s.land.v += (std::min)(-s.fall / 300, 2.0f) * 26; s.fall = 0; }
++        else if(-60 < s.up) s.fall = 0;
++        const float speed = (std::min)(sqrtf(s.side * s.side + s.forward * s.forward) / 250, 1.2f);
++        const bool ground = fabsf(s.up) < 90;
++        s.walk = fmodf(s.walk + dt * 2 * kPi * (ground ? 1.55f * (std::min)(speed * 1.4f, 1.0f) : 0), 4 * kPi);
++        if(FiredShots()) s.kick.v += 27;
++        const int steps = (std::max)(1, (int)ceilf(dt * 500));
++        for(int i = 0; i < steps; ++i) Step(dt / steps);
++        s.time = curTime;
++        for(int i = 0; i < 3; ++i) s.origin[i] = origin[i];
++        s.pitch = angles[0]; s.yaw = angles[1];
++
++        const float bob = (ground ? (std::min)(speed, 1.0f) : 0) * o.weapon;
++        const float x = s.swayX.x * o.weapon * o.inertia + 0.22f * bob * sinf(s.walk);
++        const float z = s.swayZ.x * o.weapon * o.inertia * 0.8f - 0.16f * bob * fabsf(sinf(s.walk));
++        g_Offsets[0] = Limit(x, 3);
++        g_Offsets[1] = Limit(-s.kick.x * o.recoil * 2.2f, 4);
++        g_Offsets[2] = Limit(z + s.kick.x * o.recoil * 0.45f - (s.land.x * 0.6f + s.lean.x * 0.5f) * o.jump, 3);
++    }
++
++    // The same movement is stronger through a scope, so it follows the field of view.
++    const float zoom = Limit(fov / 90, 1);
++    const double t = curTime;
++    const float pitch = (float)(0.20 * sin(2 * kPi * 0.27 * t) + 0.06 * sin(2 * kPi * 0.61 * t + 1)) * o.breathing
++        + (s.land.x * 1.5f - s.lean.x * 0.9f) * o.jump
++        + s.swayZ.x * o.weapon * o.weaponCamera * 1.5f
++        - s.kick.x * o.recoil * o.recoilCamera * 3;
++    const float yaw = (float)(0.15 * sin(2 * kPi * 0.17 * t + 0.5)) * o.breathing + s.swayX.x * o.weapon * o.weaponCamera;
++    const float roll = (float)(0.22 * sin(2 * kPi * 0.13 * t)) * o.breathing + s.roll.x * o.strafe * 3
++        - s.swayX.x * o.weapon * o.weaponCamera * 2;
++    angles[0] = Limit(angles[0] + pitch * zoom, 89);
++    angles[1] += yaw * zoom;
++    angles[2] += roll * zoom;
++}
++
++void FragFrameMotion_OnViewmodel(float * offsets)
++{
++    for(int i = 0; i < 3; ++i) offsets[i] += g_Offsets[i];
++}
++
++CON_COMMAND(mirv_fragframe_motion, "FRAGFRAME: camera and weapon motion in parts of 1: <breathing> <strafe roll> <jumps> <weapon> <inertia> <weapon to camera> <recoil style 0 springy|1 soft|2 sharp> <recoil> <recoil to camera> | 0 (off)")
++{
++    const int argc = args->ArgC();
++    if(2 == argc) g_Settings = Settings();
++    else if(10 == argc) {
++        const auto value = [&](int i) { return (std::max)(0.0f, (std::min)(2.0f, (float)atof(args->ArgV(i)))); };
++        Settings s;
++        s.breathing = value(1); s.strafe = value(2); s.jump = value(3);
++        s.weapon = value(4); s.inertia = value(5); s.weaponCamera = value(6);
++        s.recoilStyle = (std::max)(0, (std::min)(2, atoi(args->ArgV(7))));
++        s.recoil = value(8); s.recoilCamera = value(9);
++        g_Settings = s;
++    }
++    advancedfx::Message("mirv_fragframe_motion enabled=%i shots=%i\n", g_Settings.Any() ? 1 : 0, 0 < g_clientDllOffsets.C_BasePlayerWeapon.m_iClip1 ? 1 : 0);
++}

@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),os=require('os'),path=require('path'),cp=require('child_process');const G=require('./grade.cjs');
+const ff=path.join(__dirname,'..','.runtime-dev','tools','ffmpeg-master-latest-win64-gpl-shared','bin','ffmpeg.exe');
+test('grade: фильтр, диапазоны, реальное изменение яркости в FFmpeg',async()=>{assert.equal(G.filter({gradeEnabled:false,gradeExposure:1}),'');assert.equal(G.filter({gradeEnabled:true,...G.PRESETS.neutral.v}),'');
+  assert.throws(()=>G.filter({gradeEnabled:true,gradeContrast:9}),/вне диапазона/);assert.throws(()=>G.validate({gradeBrightness:'1;quit'}),/вне диапазона/);
+  const vf=G.filter({gradeEnabled:true,gradeBrightness:0.2,gradeTemperature:5000});assert.match(vf,/eq=brightness=0.2/);assert.match(vf,/colortemperature=temperature=5000/);
+  if(!fs.existsSync(ff))return;const mean=args=>{const o=cp.execFileSync(ff,['-hide_banner','-f','lavfi','-i','color=c=0x606060:s=64x64:d=0.1',...args,'-vf',(args.vf||'null')+',signalstats,metadata=print:key=lavfi.signalstats.YAVG','-f','null','-'],{encoding:'utf8',stdio:['ignore','pipe','pipe']});return o;};
+  const run=vf=>{const r=cp.spawnSync(ff,['-hide_banner','-f','lavfi','-i','color=c=0x606060:s=64x64:d=0.1','-vf',(vf?vf+',':'')+'signalstats,metadata=print:key=lavfi.signalstats.YAVG','-f','null','-'],{encoding:'utf8'});return Number(/YAVG=([\d.]+)/.exec(r.stderr)[1]);};
+  const base=run(''),bright=run(G.filter({gradeEnabled:true,gradeBrightness:0.2})),dark=run(G.filter({gradeEnabled:true,gradeExposure:-1}));
+  assert.ok(bright>base+20,'ярче: '+base+' → '+bright);assert.ok(dark<base-15,'темнее: '+base+' → '+dark);
+  for(const p of Object.values(G.PRESETS)){const v=G.filter({gradeEnabled:true,...p.v});if(v)run(v);}});

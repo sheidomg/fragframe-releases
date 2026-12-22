@@ -1,0 +1,24 @@
+# Зависимости и сборка
+app/vendor/
+node_modules/
+.runtime-dev/
+.qa/
+dist/
+*.exe
+*.dll
+*.addon
+*.node
+
+# Записи и журналы
+*.dem
+*.mp4
+*.log
+*.lnk
+
+# Ключи
+faceit-app-key.txt
+server/
+*secret*
+sign-private*
+.env*
+.impeccable/

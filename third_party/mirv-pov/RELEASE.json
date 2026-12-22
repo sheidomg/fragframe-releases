@@ -1,0 +1,11 @@
+{
+  "name": "AfxHookSource2 with mirv_pov (WangChuDi/advancedfx fork)",
+  "tag": "prerelease-116-1426798be89194de77a4affe99b6fa26b2954cce",
+  "commit": "1426798be89194de77a4affe99b6fa26b2954cce",
+  "upstream_hlae": "2.193.2",
+  "license": "AGPL-3.0-only (mirv_pov); AdvancedFX MIT; third-party notices in THIRD_PARTY_LICENSES",
+  "release_url": "https://github.com/WangChuDi/advancedfx/releases/tag/prerelease-116-1426798be89194de77a4affe99b6fa26b2954cce",
+  "binary_zip_sha256": "2226906176499a61d5230efeaf7efd5124201028178b6cc55ea6a803629584cb",
+  "source_zip": "AfxHookSource2-1426798be891-source.zip",
+  "source_zip_sha256": "0c9d175ef02468cb40bf120b1c5124fc51e2c94302117d4df04000cfdc904e77"
+}

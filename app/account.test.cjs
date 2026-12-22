@@ -1,0 +1,12 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),os=require('os'),path=require('path');const A=require('./account.cjs');
+test('account: сессия, /me, админ-статистика только админу',async()=>{const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ffa-'));const calls=[];let admin=false;
+  const f=async(u,o)=>{calls.push([u,o?.headers?.authorization]);if(u.endsWith('/me'))return new Response(JSON.stringify({steamid:'76561198000000001',name:'Sheid',admin,avatar:'https://evil.example/a.jpg'}),{status:200});if(u.includes('/stats'))return new Response('{"total":{}}',{status:200});return new Response('',{status:404});};
+  const safeStorage={isEncryptionAvailable:()=>true,encryptString:t=>Buffer.from(t).reverse(),decryptString:b=>Buffer.from(b).reverse().toString()};
+  const a=A.create({dir,server:'https://ff.example',electron:{safeStorage},fetchImpl:f});
+  assert.deepEqual(await a.get(),{configured:true,user:null});
+  fs.writeFileSync(path.join(dir,'account.bin'),'plain:tok.'+'a'.repeat(43));
+  const r=await a.get(true);assert.equal(r.user.steamid,'76561198000000001');assert.equal(r.user.avatar,'');assert.equal(calls[0][1],'Bearer tok.'+'a'.repeat(43));
+  await assert.rejects(a.adminStats(7),/Нет доступа/);admin=true;await a.get(true);assert.deepEqual(await a.adminStats(7),{total:{}});assert.match(calls.at(-1)[0],/days=7/);
+  a.logout();assert.equal(fs.existsSync(path.join(dir,'account.bin')),false);assert.equal(A.create({dir,server:'',electron:{}}).login===undefined,false);
+  assert.deepEqual(await A.create({dir,server:'',electron:{}}).get(),{configured:false,user:null});fs.rmSync(dir,{recursive:true,force:true});});

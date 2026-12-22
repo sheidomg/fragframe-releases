@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 512 512">
+<title>FragFrame</title>
+<defs>
+ <linearGradient id="ocean" x1=".2" y1="0" x2=".82" y2="1">
+  <stop stop-color="#4cdafa"/><stop offset=".37" stop-color="#097cf4"/><stop offset=".74" stop-color="#1643d0"/><stop offset="1" stop-color="#171484"/>
+ </linearGradient>
+ <radialGradient id="light" cx=".2" cy="0" r=".72"><stop stop-color="#d7fffe" stop-opacity=".85"/><stop offset=".76" stop-color="#5abaff" stop-opacity="0"/></radialGradient>
+ <linearGradient id="edge" x2=".16" y2="1"><stop stop-color="#f0feff"/><stop offset=".51" stop-color="#98f1ff" stop-opacity=".22"/><stop offset="1" stop-color="#091a7e" stop-opacity=".7"/></linearGradient>
+ <linearGradient id="silk" x1=".38" y1="0" x2=".61" y2=".95"><stop stop-color="white"/><stop offset=".42" stop-color="#f5fdff"/><stop offset="1" stop-color="#a7defe"/></linearGradient>
+ <linearGradient id="fold" x1="0" y1="0" x2=".1" y2="1"><stop stop-color="#0e65db"/><stop offset=".5" stop-color="#69c5fa"/><stop offset="1" stop-color="#f0fcff"/></linearGradient>
+ <linearGradient id="wave" x1=".8" y1=".15" x2=".55" y2=".85"><stop stop-color="#43dfff"/><stop offset="1" stop-color="#0d27c6" stop-opacity=".12"/></linearGradient>
+ <path id="tile" d="M256 16C135 16 93 16 54.5 54.5S16 135 16 256s0 163 38.5 201.5S135 496 256 496s163 0 201.5-38.5S496 377 496 256s0-163-38.5-201.5S377 16 256 16Z"/>
+ <clipPath id="crop"><use xlink:href="#tile"/></clipPath>
+</defs>
+<use xlink:href="#tile" fill="url(#ocean)"/>
+<g clip-path="url(#crop)">
+ <use xlink:href="#tile" fill="url(#light)"/>
+ <path d="M-20 440C190 233 329 456 545 127V531H-20Z" fill="url(#wave)" opacity=".65"/>
+ <path d="M-18 518C167 296 353 488 520 259V521Z" fill="#14169a" opacity=".29"/>
+ <path d="M32 389C260 229 207 111 479 75" stroke="#f3ffff" stroke-width="2" fill="none" opacity=".18"/>
+</g>
+<use xlink:href="#tile" fill="none" stroke="url(#edge)" stroke-width="5"/>
+<g transform="translate(-6 -1)">
+ <path d="M116 392L167 171Q177 127 216 127H394Q409 127 401 140L366 190Q360 199 344 199H236L227 235H319Q335 235 326 249L293 296Q287 305 275 305H212L204 340Q201 353 189 361L132 402Q111 415 116 392Z" fill="#101d8a" opacity=".35"/>
+ <path d="M116 383L167 162Q177 118 216 118H394Q409 118 401 131L366 181Q360 190 344 190H236L227 226H319Q335 226 326 240L293 287Q287 296 275 296H212L204 331Q201 344 189 352L132 393Q111 406 116 383Z" fill="url(#silk)"/>
+ <path d="M160.5 190H236L227 226H190Q137 226 129 326Z" fill="url(#fold)"/>
+ <path d="M136 296H212L204 331Q201 344 189 352L132 393Q111 406 116 383Z" fill="url(#fold)"/>
+ <path d="M136 296L141 274Q152 226 192 226H319Q335 226 326 240L293 287Q287 296 275 296Z" fill="url(#silk)"/>
+ <path d="M160.5 190L167 162Q177 118 216 118H394Q409 118 401 131L366 181Q360 190 344 190Z" fill="white"/>
+</g></svg>

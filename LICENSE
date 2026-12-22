@@ -1,0 +1,12 @@
+FragFrame
+Copyright (c) 2026 sheidomg. All rights reserved.
+
+The source code is published so that anyone can read it and check what the
+program does. Copying, modification, redistribution and commercial use of the
+FragFrame code require permission from the author.
+
+This notice does not apply to third-party components. They remain under their
+own licenses, listed in app/THIRD-PARTY.txt and in the folders of third_party.
+In particular, the modified AfxHookSource2 module in third_party/mirv-pov is
+licensed under AGPL-3.0-only, and you may use its source and the FragFrame
+patches under that license.

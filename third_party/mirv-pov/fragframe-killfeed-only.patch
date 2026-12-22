@@ -1,0 +1,113 @@
+--- a/AfxHookSource2/DeathMsg.cpp
++++ b/AfxHookSource2/DeathMsg.cpp
+@@ -1536,6 +1536,86 @@
+ 	}
+ }
+ 
++// FRAGFRAME: keep only kill feed rows that involve one player.
++// The current client creates HudDeathNotice rows in a listener this fork does not hook, so
++// mirv_deathmsg filters have no effect. player_death still reaches handleDeathnotice, therefore
++// remember for every event whether the player took part, and hide the matching new rows.
++struct FragFrameKillfeedRow { u_char * panel; std::string spawnTime; };
++static uint64_t g_FragFrameKillfeedXuid = 0;
++static std::vector<std::pair<bool, int>> g_FragFrameKillfeedPending; // involved, age in frames
++static std::vector<FragFrameKillfeedRow> g_FragFrameKillfeedRows;
++
++static void FragFrameKillfeed_OnPlayerDeathImpl(SOURCESDK::CS2::IGameEvent * gameEvent)
++{
++	MyDeathMsgGameEventWrapper wrapper(gameEvent, false);
++	bool involved = false;
++	for(const char * key : {"attacker", "userid", "assister"}) {
++		const int userId = (int)(int16_t)gameEvent->GetInt(wrapper.hashString(key));
++		if(0 <= userId && getPlayerInfoFromControllerIndex(userId + 1).xuid == g_FragFrameKillfeedXuid) involved = true;
++	}
++	if(64 < g_FragFrameKillfeedPending.size()) g_FragFrameKillfeedPending.erase(g_FragFrameKillfeedPending.begin());
++	g_FragFrameKillfeedPending.emplace_back(involved, 0);
++}
++
++static void FragFrameKillfeed_OnPlayerDeath(SOURCESDK::CS2::IGameEvent * gameEvent)
++{
++	if(0 == g_FragFrameKillfeedXuid || nullptr == g_MirvPovHashString || nullptr == gameEvent) return;
++	__try { FragFrameKillfeed_OnPlayerDeathImpl(gameEvent); } __except(EXCEPTION_EXECUTE_HANDLER) {}
++}
++
++static void FragFrameKillfeed_OnFrameImpl()
++{
++	if(nullptr == g_myPanoramaWrapper.pHudPanel || nullptr == g_myPanoramaWrapper.pUIEngine) return;
++	g_myPanoramaWrapper.initSymbols();
++	const auto notices = g_myPanoramaWrapper.getDeathnotices();
++	if(nullptr == notices) return;
++
++	std::vector<FragFrameKillfeedRow> rows;
++	std::vector<u_char *> fresh;
++	for(int i = 0; i < *(int*)notices; ++i) {
++		const auto panel = ((u_char***)notices)[1][i];
++		if(nullptr == panel) continue;
++		typedef const char* (__fastcall *getAttributeString_t)(u_char* ptr, short attributeName, const char* defaultValue);
++		const auto getAttributeString = *(getAttributeString_t*)(*(u_char**)panel + CS2::PanoramaUIPanel::getAttributeString);
++		const char * spawnTime = getAttributeString(panel, g_myPanoramaWrapper.spawnTimeSymbol, "");
++		FragFrameKillfeedRow row { panel, nullptr != spawnTime ? spawnTime : "" };
++		bool known = false;
++		for(const auto & old : g_FragFrameKillfeedRows)
++			if(old.panel == row.panel && old.spawnTime == row.spawnTime) { known = true; break; }
++		if(!known) fresh.push_back(panel);
++		rows.push_back(row);
++	}
++	g_FragFrameKillfeedRows.swap(rows);
++
++	if(!fresh.empty() && !g_FragFrameKillfeedPending.empty()) {
++		// Rows are appended in event order; the newest row belongs to the newest event.
++		auto pending = g_FragFrameKillfeedPending.rbegin();
++		for(auto row = fresh.rbegin(); row != fresh.rend(); ++row) {
++			const bool show = pending == g_FragFrameKillfeedPending.rend() || pending->first;
++			Panorama_SetPanelVisible(*row, show);
++			if(pending != g_FragFrameKillfeedPending.rend()) ++pending;
++		}
++		g_FragFrameKillfeedPending.clear();
++	}
++	for(auto it = g_FragFrameKillfeedPending.begin(); it != g_FragFrameKillfeedPending.end();)
++		if(8 < ++it->second) it = g_FragFrameKillfeedPending.erase(it); else ++it;
++}
++
++void FragFrameKillfeed_OnFrame()
++{
++	if(0 == g_FragFrameKillfeedXuid) return;
++	__try { FragFrameKillfeed_OnFrameImpl(); } __except(EXCEPTION_EXECUTE_HANDLER) {}
++}
++
++CON_COMMAND(mirv_pov_killfeed_only, "FRAGFRAME: show only kill feed rows that involve this SteamID64 (0 = show all).")
++{
++	if(2 == args->ArgC()) {
++		g_FragFrameKillfeedXuid = strtoull(args->ArgV(1), nullptr, 10);
++		g_FragFrameKillfeedPending.clear();
++	}
++	advancedfx::Message("mirv_pov_killfeed_only %llu\n", (unsigned long long)g_FragFrameKillfeedXuid);
++}
++
+ u_char * __fastcall handleDeathnotice(
+ 	u_char * hudDeathNotice,
+ 	SOURCESDK::CS2::IGameEvent * gameEvent)
+@@ -1564,6 +1644,8 @@
+ 			return result;
+ 	}
+ 
++	FragFrameKillfeed_OnPlayerDeath(gameEvent);
++
+ 	// Every POV DeathPanel mode stays on the game's native IGameEvent object.
+ 	// The old wrapper's GetString ABI is not compatible with the current game
+ 	// and previously produced the 0x6e00 crash. Explicit mirv_deathmsg
+--- a/AfxHookSource2/MirvPovCore.cpp
++++ b/AfxHookSource2/MirvPovCore.cpp
+@@ -373,9 +373,12 @@
+     if(MIRV_POV_FEATURE_ENABLED("scoreboard")) MirvPovScoreboard_Update();
+ }
+ 
++void FragFrameKillfeed_OnFrame(); // DeathMsg.cpp
++
+ void MirvPov_OnFrameStageAfter(int frameStage)
+ {
+     if(SOURCESDK::CS2::FRAME_RENDER_PASS == frameStage) {
++        FragFrameKillfeed_OnFrame();
+         MirvPovHud_UpdateRoundDamage();
+         if(!MIRV_POV_FEATURE_ENABLED("framestage")) return;
+         // Run after the game's native FrameStageNotify. Observer target and

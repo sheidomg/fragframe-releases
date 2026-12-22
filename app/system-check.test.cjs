@@ -1,0 +1,9 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert'),fs=require('fs'),os=require('os'),path=require('path');const {check}=require('./system-check.cjs');
+test('system-check: находит встроенное и объясняет, чего не хватает',async()=>{const d=fs.mkdtempSync(path.join(os.tmpdir(),'ffsc-'));const t=path.join(d,'tools'),h=path.join(t,'hlae');fs.mkdirSync(path.join(h,'x64'),{recursive:true});fs.mkdirSync(path.join(t,'ff'),{recursive:true});
+  for(const n of ['AfxHookSource2.dll','OpenEXR-3_3.dll','msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll'])fs.writeFileSync(path.join(h,'x64',n),'x');fs.writeFileSync(path.join(h,'HLAE.exe'),'x');fs.writeFileSync(path.join(t,'ff','ffmpeg.exe'),'x');fs.writeFileSync(path.join(t,'ff','ffprobe.exe'),'x');
+  const s={game:path.join(d,'nope','cs2.exe'),hlae:path.join(h,'HLAE.exe'),ffmpeg:path.join(t,'ff','ffmpeg.exe'),output:path.join(d,'out','x')};
+  const r=await check(s,{reg:async()=>533320,sys32:d,statfs:()=>({bavail:100*1073741824/4096,bsize:4096}),pov:{status:()=>({available:true})}});const by=Object.fromEntries(r.items.map(x=>[x.id,x]));
+  assert.equal(by.cs2.level,'error');assert.equal(by.cs2.fix.link,'cs2');assert.equal(by.hlae.detail,'Встроен в FRAGFRAME');assert.equal(by.hook.level,'ok');assert.equal(by.ffmpeg.level,'ok');assert.equal(by.dotnet.level,'ok');assert.equal(by.nvenc.level,'warn');assert.equal(by.disk.level,'ok');assert.equal(r.ready,false);
+  fs.rmSync(path.join(h,'x64','OpenEXR-3_3.dll'));const r2=await check({...s},{reg:async()=>null,sys32:d,statfs:()=>({bavail:5*1073741824/4096,bsize:4096})});const b2=Object.fromEntries(r2.items.map(x=>[x.id,x]));
+  assert.match(b2.hook.detail,/OpenEXR/);assert.equal(b2.dotnet.level,'error');assert.equal(b2.disk.level,'error');fs.rmSync(d,{recursive:true,force:true});});

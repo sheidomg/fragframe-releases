@@ -1,0 +1,28 @@
+FRAGFRAME Studio
+CS Demo Manager (AkiVer): MIT, https://github.com/akiver/cs-demo-manager
+Map calibration and radar images from uploaded cs-demo-manager-main.zip; original Valve map assets retain their respective rights. See LICENSE-CSDM.txt.
+Timeline adapter derived from create-cs2-video-json-file.ts and json-actions-file-generator.ts; uses HLAE mirv_cmd, not CSDM server.dll.
+HLAE 2.193.2 (uploaded ZIP): https://github.com/advancedfx/advancedfx ; notices shipped in tools/hlae.
+FFmpeg 9.1 shared GPL build by Gyan, downloaded separately by Setup with SHA-256 verification.
+https://github.com/GyanD/codexffmpeg/releases/tag/9.1 . See tools/ffmpeg-master-latest-win64-gpl-shared for bundled notices after installation.
+Electron: https://github.com/electron/electron ; React: https://github.com/facebook/react ; demoparser2: https://github.com/LaihoE/demoparser ; included in the application package.
+POV HUD ("HUD как у игрока"): AfxHookSource2.dll with mirv_pov from https://github.com/WangChuDi/advancedfx release prerelease-116-1426798be89194de77a4affe99b6fa26b2954cce (built for HLAE 2.193.2). mirv_pov is AGPL-3.0-only; AdvancedFX parts MIT; third-party notices included. Local build with the FRAGFRAME HUD colour change (see resources/mirv-pov/fragframe-hud-color.patch). Upstream sources: resources/mirv-pov/AfxHookSource2-1426798be891-source.zip (sha256 0c9d175e...904e77). It is copied to <HLAE>/x64pov/ and loaded for local demo recording and preview; the official <HLAE>/x64/AfxHookSource2.dll is not modified. The separate CS.CHRONO pov_plugin.dll (API v5 host) is NOT used.
+DemoTools2 2.3 (skins in demos): https://github.com/janglijoshi/DemoTools2 , MIT (Copyright (c) 2026 janglijoshi; Dear ImGui MIT). Unmodified DemoTools2.dll (sha256 c7b95adf...8919e), loaded by HLAE mirv_loadlibrary only during offline demo playback (-insecure). LICENSE and NOTICE.md in resources/demotools2.
+texconv (DirectXTex may2026): https://github.com/microsoft/DirectXTex , MIT (Copyright (c) Microsoft Corporation). Used to compress custom sky cubemaps to BC6H. LICENSE in resources/directxtex.
+
+Каталог небес (app/sky-catalog.json)
+  Содержит только названия (как в каталоге CS.CHRONO), ссылки на страницы GameBanana, имена архивов и md5.
+  Изображения и готовые материалы НЕ распространяются. Оригиналы: Mr.Who и sn0wsh00 (GameBanana),
+  лицензия CC BY-NC-ND 4.0 — пользователь скачивает их сам для личного использования; собранные небеса
+  хранятся только на его ПК и помечены «Личное». Подробно: docs/SKY-SOURCES.md.
+  Декодер VTF (app/vtf.cjs) — собственная реализация по открытому описанию формата.
+
+ReShade 6.8.0 (full add-on support) — Patrick Mours (crosire), BSD-3-Clause
+  https://reshade.me, https://github.com/crosire/reshade. Файл ReShade64.dll из официального ReShade_Setup_6.8.0_Addon.exe
+  (sha256 0cee63f9…94f7). Лицензия: resources\reshade\LICENSE-ReShade.txt.
+ReShade_advancedfx 1.4.1 — advancedfx.org, MIT. https://github.com/advancedfx/ReShade_advancedfx
+  Лицензия: resources\reshade\LICENSE-ReShade_advancedfx.txt.
+  Оба внедряются HLAE только при записи/просмотре с эффектами; папка CS2 не изменяется (RESHADE_BASE_PATH_OVERRIDE).
+FragFrame.fx (app/reshade) — собственный шейдер FRAGFRAME (дождь, влажность, молнии, туман, Bloom, DOF).
+
+seek-bzip 2.0.0 (MIT) — https://www.npmjs.com/package/seek-bzip, lib/seek-bzip/LICENSE. Распаковка архивов BZ2.

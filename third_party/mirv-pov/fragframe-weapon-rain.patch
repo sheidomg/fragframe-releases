@@ -1,0 +1,159 @@
+--- a/AfxHookSource2/MirvPovCore.cpp
++++ b/AfxHookSource2/MirvPovCore.cpp
+@@ -21,6 +21,9 @@
+ #include "MirvPovVoice.h"
+ #include "MirvPovVoiceBan.h"
+ #include "RenderSystemDX11Hooks.h"
++#include "WrpConsole.h"
++#include "../shared/AfxConsole.h"
++#include "../shared/binutils.h"
+ #include "SchemaSystem.h"
+ 
+ #include "../deps/release/prop/cs2/sdk_src/public/cdll_int.h"
+@@ -363,9 +366,146 @@
+     if(MIRV_POV_FEATURE_ENABLED("radio")) MirvPovRadio_OnDemoTick(demoTick);
+ }
+ 
++// FRAGFRAME: the native rain wetness CS2 shows on weapons, gloves and sleeves on Train.
++// CMapInfo hands its weather to the world renderer only once, in Spawn. The same calls are repeated here
++// after the map has loaded. Field offsets, vtable slots and globals are read from the matched code itself,
++// so another client build either matches or leaves the feature off.
++namespace {
++constexpr char kFragFrameRainPattern[] =
++    "48 8B 05 ?? ?? ?? ?? 48 8B 56 10 0F B6 9E ?? ?? 00 00 48 8B 08 8B 52 38 48 8B B9 ?? ?? 00 00 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 44 0F B6 C3 48 8B D0 FF D7 "
++    "48 8B 05 ?? ?? ?? ?? 48 8B 56 10 0F B6 9E ?? ?? 00 00 48 8B 08 8B 52 38 48 8B B9 ?? ?? 00 00 48 8B 0D ?? ?? ?? ?? E8 ?? ?? ?? ?? 48 8B 0D ?? ?? ?? ?? 44 0F B6 C3 48 8B D0 FF D7 "
++    "48 8B 05 ?? ?? ?? ?? 48 8B 56 10 F3 0F 10 B6 ?? ?? 00 00 F3 0F 10 BE ?? ?? 00 00 48 8B 08 8B 52 38 F3 44 0F 10 86 ?? ?? 00 00 F3 44 0F 10 8E ?? ?? 00 00 48 8B 99 ?? ?? 00 00 "
++    "48 8B 0D ?? ?? ?? ?? F3 44 0F 10 96 ?? ?? 00 00 E8";
++typedef void * (__fastcall * FragFrameGetWorld_t)(void * manager, uint32_t group);
++typedef void (__fastcall * FragFrameSetRainTrace_t)(void * renderer, void * world, bool enabled);
++typedef void (__fastcall * FragFrameSetWetness_t)(void * renderer, void * world, float rain, float ripple, float direction, float coverage, float drying);
++struct FragFrameRainCode {
++    void ** renderer = nullptr;
++    void ** worldManager = nullptr;
++    FragFrameGetWorld_t getWorld = nullptr;
++    int32_t traceSlot = 0, wetSlot = 0;
++    int32_t trace = 0, rain = 0, ripple = 0, direction = 0, coverage = 0, drying = 0;
++} g_FragFrameRainCode;
++int g_FragFrameRainState = 0; // 0 not resolved, 1 ready, -1 unsupported client build
++bool g_FragFrameRainEnabled = false, g_FragFrameRainApplied = false, g_FragFrameRainDirty = false;
++float g_FragFrameRainAmount = 1.0f, g_FragFrameRainCoverage = 1.0f, g_FragFrameRainDrying = 0.0f;
++SOURCESDK::CS2::CBaseHandle g_FragFrameRainEntity;
++
++bool FragFrameRain_Resolve()
++{
++    if(0 != g_FragFrameRainState) return 0 < g_FragFrameRainState;
++    HMODULE client = GetModuleHandleW(L"client.dll");
++    if(nullptr == client) return false;
++    g_FragFrameRainState = -1;
++    Afx::BinUtils::ImageSectionsReader sections(client);
++    if(sections.Eof()) return false;
++    const auto text = sections.GetMemRange();
++    const auto match = Afx::BinUtils::FindPatternString(text, kFragFrameRainPattern);
++    if(match.IsEmpty()) return false;
++    if(!Afx::BinUtils::FindPatternString(Afx::BinUtils::MemRange(match.Start + 1, text.End), kFragFrameRainPattern).IsEmpty()) return false;
++    const auto p = (unsigned char *)match.Start;
++    const auto value = [&](int offset) { return *(int32_t *)(p + offset); };
++    const auto target = [&](int offset) { return p + offset + 4 + value(offset); };
++    auto & c = g_FragFrameRainCode;
++    c.renderer = (void **)target(3);
++    c.worldManager = (void **)target(34);
++    c.getWorld = (FragFrameGetWorld_t)target(39);
++    c.trace = value(14);
++    c.traceSlot = value(27);
++    c.drying = value(133);
++    c.coverage = value(141);
++    c.direction = value(156);
++    c.ripple = value(165);
++    c.wetSlot = value(172);
++    c.rain = value(188);
++    g_FragFrameRainState = 1;
++    return true;
++}
++
++CEntityInstance * FragFrameRain_FindMapInfo()
++{
++    const int highest = GetHighestEntityIndex();
++    for(int i = 0; i <= highest; ++i) {
++        auto entity = GetEntityFromIndex(i);
++        if(nullptr == entity) continue;
++        const char * name = entity->GetClassName();
++        if(nullptr != name && 0 == strcmp(name, "info_map_parameters")) return entity;
++    }
++    return nullptr;
++}
++
++bool FragFrameRain_Send(CEntityInstance * entity, bool on)
++{
++    const auto & c = g_FragFrameRainCode;
++    void * renderer = *c.renderer;
++    if(nullptr == renderer) return false;
++    const auto e = (unsigned char *)entity;
++    const auto identity = *(unsigned char **)(e + 0x10);
++    if(nullptr == identity) return false;
++    void * world = c.getWorld(*c.worldManager, *(uint32_t *)(identity + 0x38));
++    if(nullptr == world) return false;
++    const auto number = [&](int32_t offset) { return *(float *)(e + offset); };
++    const auto vtable = *(unsigned char **)renderer;
++    // Coverage 0 keeps everything dry, except on maps with their own rain.
++    const bool own = on && (0 < g_FragFrameRainCoverage || !*(bool *)(e + c.trace));
++    (*(FragFrameSetRainTrace_t *)(vtable + c.traceSlot))(renderer, world, on || *(bool *)(e + c.trace));
++    (*(FragFrameSetWetness_t *)(vtable + c.wetSlot))(renderer, world,
++        own ? g_FragFrameRainAmount : number(c.rain), number(c.ripple), number(c.direction),
++        own ? g_FragFrameRainCoverage : number(c.coverage), own ? g_FragFrameRainDrying : number(c.drying));
++    return true;
++}
++
++void FragFrameRain_OnFrameImpl()
++{
++    if(!g_FragFrameRainEnabled && !g_FragFrameRainApplied) return;
++    if(!FragFrameRain_Resolve()) return;
++    CEntityInstance * entity = nullptr;
++    if(g_FragFrameRainApplied) {
++        entity = GetEntityFromIndex(g_FragFrameRainEntity.GetEntryIndex());
++        if(nullptr == entity || entity->GetHandle() != g_FragFrameRainEntity) { entity = nullptr; g_FragFrameRainApplied = false; }
++        else if(g_FragFrameRainEnabled && !g_FragFrameRainDirty) return;
++    }
++    if(!g_FragFrameRainEnabled) {
++        if(nullptr != entity) FragFrameRain_Send(entity, false);
++        g_FragFrameRainApplied = false;
++        return;
++    }
++    if(nullptr == entity) entity = FragFrameRain_FindMapInfo();
++    if(nullptr == entity || !FragFrameRain_Send(entity, true)) return;
++    g_FragFrameRainEntity = entity->GetHandle();
++    g_FragFrameRainApplied = true;
++    g_FragFrameRainDirty = false;
++}
++
++void FragFrameRain_OnFrame()
++{
++    __try { FragFrameRain_OnFrameImpl(); }
++    __except(EXCEPTION_EXECUTE_HANDLER) { g_FragFrameRainEnabled = g_FragFrameRainApplied = false; g_FragFrameRainState = -1; }
++}
++}
++
++CON_COMMAND(mirv_fragframe_rain, "FRAGFRAME: native rain wetness on weapons: <coverage 0..1> [rain] [drying] | -1 (off). Weapons keep the state they were created with, so enable it before playdemo.")
++{
++    const int argc = args->ArgC();
++    if(2 <= argc) {
++        const float coverage = (float)atof(args->ArgV(1));
++        g_FragFrameRainEnabled = 0 <= coverage;
++        if(g_FragFrameRainEnabled) {
++            g_FragFrameRainCoverage = coverage;
++            g_FragFrameRainAmount = 3 <= argc ? (float)atof(args->ArgV(2)) : 1.0f;
++            g_FragFrameRainDrying = 4 <= argc ? (float)atof(args->ArgV(3)) : 0.0f;
++        }
++        g_FragFrameRainDirty = true;
++        FragFrameRain_OnFrame();
++    }
++    advancedfx::Message("mirv_fragframe_rain enabled=%i applied=%i supported=%i\n",
++        g_FragFrameRainEnabled ? 1 : 0, g_FragFrameRainApplied ? 1 : 0, g_FragFrameRainState);
++}
++
+ void MirvPov_OnFrameStageBefore(int frameStage)
+ {
+     if(SOURCESDK::CS2::FRAME_RENDER_PASS != frameStage) return;
++    FragFrameRain_OnFrame();
+     if(!MIRV_POV_FEATURE_ENABLED("framestage")) return;
+ 
+     if(MIRV_POV_FEATURE_ENABLED("voice")) MirvPovVoice_OnRenderPass();

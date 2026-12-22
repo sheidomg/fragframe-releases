@@ -1,0 +1,130 @@
+diff --git a/third_party/advancedfx-wcd/AfxHookSource2/MirvPovHud.cpp.orig b/third_party/advancedfx-wcd/AfxHookSource2/MirvPovHud.cpp
+index 0c6b742..3e5dfbe 100644
+--- a/third_party/advancedfx-wcd/AfxHookSource2/MirvPovHud.cpp.orig
++++ b/third_party/advancedfx-wcd/AfxHookSource2/MirvPovHud.cpp
+@@ -1118,6 +1118,67 @@ static void MirvPovHud_InstallMoneyUpdateHook(HMODULE clientDll) {
+     if(MirvPovHud_EnsureMoneyUpdateHook(clientDll)) g_MoneyPanelClientVtable = panelVtable;
+ }
+ 
++// FRAGFRAME: HUD colour while POV is active.
++// csgostyles.css: ".HUD--spec-override.HUD--localplayer--spectator.hud-teammatecolor--* .hud-colorize-wash"
++// paints the spectator HUD in the observed player's colour and overrides cl_hud_color (.csgo-hud__color-N).
++// Mode 1 removes only HUD--spec-override from the HUD root, so cl_hud_color applies; the original class
++// state is remembered per HUD panel and restored when the mode returns to 0 or POV is disabled.
++static int g_PovHudColorMode = 0; // 0 = native observed-player colour, 1 = cl_hud_color
++static unsigned char* g_PovHudColorPanel = nullptr;
++static bool g_PovHudColorRemoved = false;
++
++static bool MirvPovHud_HasPanelClass(void* panel, const char* className) {
++    if(!panel || !className) return false;
++    short classSymbol = -1;
++    if(!MirvPovHud_MakeSymbol(className, classSymbol)) return false;
++    typedef bool (__fastcall * HasPanelClass_t)(void*, short);
++    auto vtable = *(void***)panel;
++    if(!vtable || !vtable[157]) return false;
++    return ((HasPanelClass_t)vtable[157])(panel, classSymbol);
++}
++
++static void MirvPovHud_RestoreHudColor() {
++    __try {
++        if(g_PovHudColorRemoved && g_PovHudColorPanel && g_PovHudColorPanel == MirvPovHud_GetHudPanel())
++            MirvPovHud_SetPanelClass(g_PovHudColorPanel, "HUD--spec-override", true);
++    } __except(EXCEPTION_EXECUTE_HANDLER) {}
++    g_PovHudColorRemoved = false;
++    g_PovHudColorPanel = nullptr;
++}
++
++static void MirvPovHud_ApplyHudColor() {
++    __try {
++        auto hudPanel = MirvPovHud_GetHudPanel();
++        if(hudPanel != g_PovHudColorPanel) {
++            // New or recreated HUD: never touch the old pointer, start from the native state.
++            g_PovHudColorPanel = hudPanel;
++            g_PovHudColorRemoved = false;
++        }
++        if(!hudPanel) return;
++        if(1 == g_PovHudColorMode) {
++            if(MirvPovHud_HasPanelClass(hudPanel, "HUD--spec-override")
++                && MirvPovHud_SetPanelClass(hudPanel, "HUD--spec-override", false)) {
++                if(!g_PovHudColorRemoved) advancedfx::Message("[mirv_pov_hud] colour: cl_hud_color (HUD--spec-override removed).\n");
++                g_PovHudColorRemoved = true;
++            }
++        } else if(g_PovHudColorRemoved) {
++            MirvPovHud_SetPanelClass(hudPanel, "HUD--spec-override", true);
++            g_PovHudColorRemoved = false;
++            advancedfx::Message("[mirv_pov_hud] colour: observed player (HUD--spec-override restored).\n");
++        }
++    } __except(EXCEPTION_EXECUTE_HANDLER) {
++        g_PovHudColorPanel = nullptr;
++        g_PovHudColorRemoved = false;
++    }
++}
++
++void MirvPovHud_SetHudColorMode(int mode) {
++    g_PovHudColorMode = 1 == mode ? 1 : 0;
++    if(0 == g_PovHudColorMode) MirvPovHud_RestoreHudColor();
++}
++
++int MirvPovHud_GetHudColorMode() { return g_PovHudColorMode; }
++
+ static void MirvPovHud_ResetPanelState() {
+     g_LastHudPanel = nullptr;
+     g_HudPanelStateNeedsRefresh = true;
+@@ -1209,6 +1270,7 @@ void MirvPovHud_OnLevelInitPreEntity() {
+ void MirvPovHud_ReapplyPanelState() {
+     MirvPovHud_RefreshPanelState();
+     if(MIRV_POV_FEATURE_ACTIVE("hud")) {
++        MirvPovHud_ApplyHudColor();
+         // Reapply the existing Demo-card background/avatar state after native
+         // observer updates.
+         MirvPovHud_HideSpecPlayerPanel();
+@@ -1392,6 +1454,7 @@ void MirvPovHud_RemovePatches() {
+             MirvPovHud_SetHealthAmmoCenterStrokesVisible(false);
+         }
+     } __except(EXCEPTION_EXECUTE_HANDLER) {}
++    MirvPovHud_RestoreHudColor();
+     MirvPovHud_SetSpectatorHotKeyLabelsVisible(true);
+     MirvPovHud_RefreshTeamCounterPlayerNames(true);
+     MirvPovHud_ResetPanelState();
+diff --git a/third_party/advancedfx-wcd/AfxHookSource2/MirvPovHud.h.orig b/third_party/advancedfx-wcd/AfxHookSource2/MirvPovHud.h
+index 7ab0f9a..9fe5db8 100644
+--- a/third_party/advancedfx-wcd/AfxHookSource2/MirvPovHud.h.orig
++++ b/third_party/advancedfx-wcd/AfxHookSource2/MirvPovHud.h
+@@ -12,6 +12,8 @@ void MirvPovHud_RemovePatches();
+ void MirvPovHud_OnPanoramaDllLoaded(HMODULE panoramaDll);
+ void MirvPovHud_OnLevelInitPreEntity();
+ void MirvPovHud_ReapplyPanelState();
++void MirvPovHud_SetHudColorMode(int mode);
++int MirvPovHud_GetHudColorMode();
+ void MirvPovHud_UpdateRoundDamage();
+ void MirvPovHud_PrintRoundDamageState();
+ void MirvPovHud_UpdateSeekDetection(int curTick);
+diff --git a/third_party/advancedfx-wcd/AfxHookSource2/MirvCommands.cpp.orig b/third_party/advancedfx-wcd/AfxHookSource2/MirvCommands.cpp
+index c181b28..87e89b4 100644
+--- a/third_party/advancedfx-wcd/AfxHookSource2/MirvCommands.cpp.orig
++++ b/third_party/advancedfx-wcd/AfxHookSource2/MirvCommands.cpp
+@@ -2,6 +2,7 @@
+ #include "AfxBuildInfo.h"
+ #include "ClientEntitySystem.h"
+ #include "MirvPovCore.h"
++#include "MirvPovHud.h"
+ #include "MirvPovMvpMusic.h"
+ #include "MirvPovBuyMenu.h"
+ #include "MirvPovKillReward.h"
+@@ -403,6 +404,16 @@ CON_COMMAND(mirv_pov_death_feedback, "Enable POV death black screen and death ba
+ 	);
+ }
+ 
++CON_COMMAND(mirv_pov_hud_color, "FRAGFRAME: POV HUD colour - player (native) or setting (cl_hud_color).")
++{
++	if(2 == args->ArgC()) {
++		const char * arg1 = args->ArgV(1);
++		if(0 == _stricmp(arg1, "player") || 0 == _stricmp(arg1, "0")) { MirvPovHud_SetHudColorMode(0); advancedfx::Message("mirv_pov_hud_color player\n"); return; }
++		if(0 == _stricmp(arg1, "setting") || 0 == _stricmp(arg1, "1")) { MirvPovHud_SetHudColorMode(1); advancedfx::Message("mirv_pov_hud_color setting\n"); return; }
++	}
++	advancedfx::Message("Usage: mirv_pov_hud_color player|setting\n  player  - colour of the observed player (native)\n  setting - colour from cl_hud_color\nCurrent: %s\n", MirvPovHud_GetHudColorMode() ? "setting" : "player");
++}
++
+ CON_COMMAND(mirv_pov_scoreboard, "Sync demo POV scoreboard key to +showscores. Disabled by default.")
+ {
+ 	int argc = args->ArgC();

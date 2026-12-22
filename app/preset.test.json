@@ -1,0 +1,31 @@
+{
+  "width": 1920,
+  "height": 1440,
+  "configuredFramerate": 120,
+  "framerate": 120,
+  "motionBlurOutputFramerate": 60,
+  "sequences": [
+    {
+      "motionBlurPreset": "fps900",
+      "motionBlurCaptureFramerate": 900,
+      "skyColorEnabled": true,
+      "skyColor": "#85cfff",
+      "skyCloudsColor": "#ffffff",
+      "smokeColorEnabled": false,
+      "smokeColorT": "#a7a19a",
+      "smokeColorCt": "#9ea9b8",
+      "xrayColorEnabled": false,
+      "xrayColorT": "#f29423",
+      "xrayColorCt": "#378ef0",
+      "showOnlyDeathNotices": false,
+      "recordAudio": true,
+      "customSky": {
+        "disableClouds": true
+      }
+    }
+  ],
+  "ffmpegSettings": {
+    "encoder": "h264_nvenc",
+    "constantRateFactor": 1
+  }
+}

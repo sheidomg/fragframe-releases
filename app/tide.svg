@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice">
+<defs>
+ <linearGradient id="sky" x2=".28" y2="1"><stop stop-color="#3385cc"/><stop offset=".37" stop-color="#aecfeb"/><stop offset=".67" stop-color="#f8e5ce"/><stop offset="1" stop-color="#a1cce3"/></linearGradient>
+ <linearGradient id="foam" x1=".2" y1=".1" x2=".62" y2=".79"><stop stop-color="#2264ac"/><stop offset=".26" stop-color="#74bded"/><stop offset=".52" stop-color="#bff3fb"/><stop offset=".62" stop-color="#37bfd5"/><stop offset=".7" stop-color="#1b9ecf"/><stop offset=".82" stop-color="#076dd7"/><stop offset="1" stop-color="#052f98"/></linearGradient>
+ <linearGradient id="sea" x1=".32" y1=".28" x2=".51" y2="1"><stop stop-color="#75f3ff"/><stop offset=".23" stop-color="#2abbe9"/><stop offset=".47" stop-color="#1078d9"/><stop offset=".68" stop-color="#163fbe"/><stop offset="1" stop-color="#082883"/></linearGradient>
+ <linearGradient id="mist" x1=".35" y1=".24" x2=".55" y2="1"><stop stop-color="#0469c4"/><stop offset=".22" stop-color="#88daf9"/><stop offset=".48" stop-color="#83c1e6"/><stop offset="1" stop-color="#3873ce"/></linearGradient>
+ <filter id="f" x="-35%" y="-35%" width="170%" height="170%"><feGaussianBlur stdDeviation="26"/></filter>
+ <filter id="g" x="-35%" y="-35%" width="170%" height="170%"><feGaussianBlur stdDeviation="7"/></filter>
+ <path id="arc" d="M-70 855 C580 352 448 43 1710 -56 L1710 1090H-70Z"/>
+ <clipPath id="crop"><use href="#arc"/></clipPath>
+</defs>
+<path fill="url(#sky)" d="M0 0H1600V1000H0Z"/>
+<use href="#arc" fill="url(#foam)" stroke="#d3faff" stroke-width="4"/>
+<g clip-path="url(#crop)">
+ <use href="#arc" transform="translate(-16 45)" stroke="#e0fcff" stroke-width="48" fill="none" opacity=".56" filter="url(#f)"/>
+ <path d="M-80 973C233 925 446 598 920 507S1500 437 1700 96V1120H-80Z" fill="url(#sea)" filter="url(#f)"/>
+ <path d="M-140 909C254 1008 337 591 846 622S1478 509 1730 232V1210H-140Z" fill="#003bb6" filter="url(#f)"/>
+ <path d="M-90 957C327 1039 312 675 884 694S1458 620 1740 427V1100H-90Z" fill="url(#mist)" filter="url(#g)"/>
+ <path d="M20 1094C620 743 1351 1271 1760 470L1770 1125Z" fill="url(#sea)" filter="url(#f)"/>
+</g></svg>
