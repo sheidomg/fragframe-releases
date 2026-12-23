@@ -53,6 +53,20 @@ assert(cmds.includes('echo FRAGFRAME_b_PLAYER_NOT_FOUND'));
   assert.equal(cmds.filter((c) => c === 'echo FRAGFRAME_d_PLAYER').length, 1);
   call(handlers[1], 'fragframe_start', 'FRAGFRAME_d', '120');
   assert(cmds.includes('mirv_streams record start; echo FRAGFRAME_d_START'));
+  // после смерти тело теряет игрока, камера остаётся на нём: ни команд, ни записи о потере камеры
+  cmds.length = 0;
+  entities[104].getPlayerControllerHandle = () => -1;
+  for (let i = 0; i < 200; i++) frame({ curStage: 0, isBefore: true });
+  assert.equal(cmds.filter((c) => /spec_|POV_STATE|SPEC_FIX/.test(c)).length, 0);
+  // камера на чужом теле без игрока: это уже потеря
+  entities[105] = { isPlayerPawn: () => true, getPlayerControllerHandle: () => -1 };
+  obs.target = 105;
+  for (let i = 0; i < 70; i++) frame({ curStage: 0, isBefore: true });
+  assert(cmds.some((c) => /POV_STATE .*target=-1 want=4/.test(c)) && cmds.includes('spec_player 4'));
+  obs.target = 104;
+  entities[104].getPlayerControllerHandle = () => 4;
+  frame({ curStage: 0, isBefore: true });
+  cmds.length = 0;
   const oldTick = sandbox.mirv.getDemoTick;
   call(handlers[1], 'fragframe_start', 'FRAGFRAME_d', '120', '3040');
   sandbox.mirv.isDemoPaused = () => true;

@@ -14,6 +14,7 @@ const {
   pickFragment,
   hudModeOf,
 } = require('./capture.cjs');
+const stream = require('./stream.cjs');
 const materials = require('./materials.cjs'),
   scene = require('./scene.cjs');
 const overlay = require('./overlay.cjs');
@@ -31,6 +32,7 @@ const wantsPov = (o) => o.povHud && hudModeOf(o) === 'demo';
 function clipOptions(j, c) {
   const x = { ...j, player: c.pov || j.player };
   Object.assign(x, pickFragment(c.overrides));
+  if (c.stream === true) x.stream = true;
   validateCapture(x);
   return x;
 }
@@ -65,6 +67,7 @@ function validate(j) {
         c.start < 128 ||
         c.end <= c.start ||
         c.end - c.start > 64000 ||
+        (c.stream !== undefined && typeof c.stream !== 'boolean') ||
         (c.pov !== undefined && !/^\d{17}$/.test(String(c.pov))),
     )
   )
@@ -527,6 +530,14 @@ async function run(j, report, signal) {
     hook = pov.install(j.hlae);
     j.povHook = hook;
     log('Сборка HLAE с mirv_pov (HUD как у игрока, эффекты поверхностей, движение камеры; HLAE ' + pov.HLAE_VERSION + ') ' + hook);
+  } else {
+    // Та же сборка умеет растягивать окно больше экрана. Без неё запись идёт на обычном HLAE
+    try {
+      hook = pov.install(j.hlae);
+      j.povHook = hook;
+    } catch (e) {
+      log('Обычная сборка HLAE: ' + e.message);
+    }
   }
   const outputs = [], sources = [], published = [],
     failed = [];
@@ -586,6 +597,7 @@ async function run(j, report, signal) {
           }
         }
       }
+      if (j.clips.some((c) => stream.active(clipOptions(j, c)))) log('FFmpeg для записи: ' + stream.link(j.hlae, j.ffmpeg));
       const usrDir = path.join(root, 'runtime', 'usrlocalcsgo-' + first);
       await fsp.mkdir(usrDir, { recursive: true });
       log('Изоляция настроек CS2 (USRLOCALCSGO): ' + usrDir);
@@ -635,7 +647,7 @@ async function run(j, report, signal) {
         for (const l of a) {
           lines.push(l.trim());
           if (l.includes('[mirv_pov_hud] colour: cl_hud_color')) colorConfirmed = true;
-          if (clipLog && /^(FRAGFRAME_|mirv_pov |\[mirv_pov_hud\]|AFXERROR)/.test(l.trim())) clipLog.push(l.trim());
+          if (clipLog && /^(FRAGFRAME_|mirv_pov |\[mirv_pov_hud\]|AFXERROR|\[fatal\])/.test(l.trim())) clipLog.push(l.trim());
           if (logFile)
             try {
               fs.appendFileSync(logFile, 'CS2: ' + l.trim() + '\n');
@@ -734,7 +746,10 @@ async function run(j, report, signal) {
         const firstOptions = clipOptions(j, j.clips[first]);
         send('demo_ui_mode 0');
         environment(send, firstOptions, false);
-        if (j.povHook) mutedAvatars(send, log);
+        if (j.povHook) {
+          await gameWindow({ send, lines: () => lines, resolution: j.resolution, log, wait });
+          mutedAvatars(send, log);
+        }
         send('playdemo ' + quote(j.demo));
         log('playdemo отправлен — ждём фактического воспроизведения (это не подтверждение)', 'playback.requested');
         const ds = await waitFor('начало воспроизведения демки', (x) => x.playing && x.tick > 0, 180000);
@@ -742,6 +757,8 @@ async function run(j, report, signal) {
         // Tick 1 can be the paused loading world, before the map has a valid view.
         await waitForDemoFrames(send,status,wait);
         log('Демка воспроизводится, рендер активен', 'playback.ready');
+        // Загрузка карты могла вернуть окно к размеру экрана
+        if (j.povHook) await gameWindow({ send, lines: () => lines, resolution: j.resolution, log, wait });
         environment(send, firstOptions, j.reshadeOn);
         lockDemo(send, firstOptions);
         await wait(session.recovery ? 5000 : 2000);
@@ -772,7 +789,8 @@ async function run(j, report, signal) {
         }
         await warmSkins(j.clips[first].start, { seek: seekPaused, send, wait, log });
         let samplerCreated = false;
-        const streams = new Set();
+        const streams = new Set(),
+          streamCreated = new Set();
         const recordClip = async (i, attempt) => {
           check();
           let c = j.clips[i],
@@ -786,7 +804,13 @@ async function run(j, report, signal) {
           {
             // Кадры пишутся без сжатия. Сетевые диски могут не сообщать свободное место.
             const stat = await fsp.statfs(dir).catch(() => null);
-            const bytes = materials.estimate(opts, c);
+            const live = stream.active(opts);
+            if (live) {
+              // Вторая попытка идёт через процессор: старая видеокарта могла не принять полный цвет
+              if (attempt > 1) opts.streamEngine = 'cpu';
+              log('Длинный клип: видео сжимается во время записи (' + stream.engine(opts) + ')', 'stream.ready');
+            }
+            const bytes = live ? stream.estimate(opts, c) : materials.estimate(opts, c);
             if (stat && bytes > stat.bavail * stat.bsize)
               throw Error(
                 'Мало места на диске для клипа: нужно около ' +
@@ -859,6 +883,11 @@ async function run(j, report, signal) {
               if (samplerCreated) continue;
               samplerCreated = true;
             }
+            if (cmd.startsWith('mirv_streams settings add ffmpeg ')) {
+              const name = cmd.split(' ')[4];
+              if (streamCreated.has(name)) continue;
+              streamCreated.add(name);
+            }
             log(cmd);
             send(cmd);
           }
@@ -919,6 +948,9 @@ async function run(j, report, signal) {
             )
               setupAt = Date.now();
             stage('_START', 'Этап capture.start: запись началась (тик ' + c.start + ')', 'capture.start');
+            // FFmpeg не открыл файл или упал: дописывать длинный раунд впустую незачем
+            const fatal = stream.active(opts) && clipLog.find((l) => l.startsWith('[fatal]'));
+            if (fatal) throw Error('FFmpeg остановил запись видео: ' + fatal.slice(0, 200));
             if (clipLog.includes(marker + '_NOT_READY')) throw Error('До начала записи не подтверждена камера игрока');
             if (!seen.has('_PLAYER') && Date.now() - resumedAt > 120000)
               throw Error('Тайм-аут: игрок не выбран за 120 с после старта воспроизведения');
@@ -960,6 +992,8 @@ async function run(j, report, signal) {
           const output = path.join(dir, 'FragFrame.mp4');
           await fsp.rm(output, { force: true });
           await fsp.rename(partial, output);
+          // Промежуточное видео раунда больше не нужно: на целый матч их набралось бы несколько гигабайт
+          if (stream.active(opts) && !j.keepCapture) await fsp.rm(path.join(dir, 'capture'), { recursive: true, force: true }).catch(() => {});
           if (!j.keepCapture && materials.enabled(opts)) {
             // Only transient masks created by this run. Keep source frames and any requested viewmodel export.
             for (const file of await files(path.join(dir, 'capture'))) {
@@ -1410,6 +1444,27 @@ function seedGraphics(usrDir, resolution, log) {
     log('Графика CS2: автоматический выбор игры · ' + e.message, 'graphics');
   }
 }
+// CS2 подгоняет окно под рабочий стол: на экране 1440x1080 вместо 1920x1440 писалось 1440x1080.
+// Хук растягивает само окно, режим экрана не меняется.
+async function gameWindow({ send, lines, resolution, log = () => {}, wait, ms = 6000 }) {
+  const [w, h] = resolution.split('x');
+  const want = `mirv_fragframe_window ${w} ${h}`;
+  const old = lines().length;
+  send(want);
+  let last = '';
+  for (const end = Date.now() + ms; Date.now() < end; ) {
+    await wait(100);
+    const now = lines();
+    last = now.slice(now.length < old ? 0 : old).filter((l) => /^mirv_fragframe_window \d+ \d+$/.test(l)).at(-1) || last;
+    if (last === want) {
+      log('Окно CS2: ' + resolution, 'window.ready');
+      return true;
+    }
+  }
+  // Итоговый размер кадра всё равно проверит checkSize
+  log('Окно CS2 не приняло размер ' + resolution + (last ? ', сейчас ' + last.split(' ').slice(1).join('x') : ''), 'window.warning');
+  return false;
+}
 // До playdemo: картинка берётся, когда игра впервые показывает игрока
 function mutedAvatars(send, log = () => {}) {
   try {
@@ -1483,6 +1538,7 @@ module.exports = {
   waitForDemoFrames,
   launchProblem,
   watchPlayback,
+  gameWindow,
   lockDemo,
   environment,
   holdSeek,

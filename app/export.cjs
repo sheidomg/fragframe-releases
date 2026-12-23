@@ -11,6 +11,11 @@ function mapFolder(value) {
     .replace(/[^\p{L}\d_-]+/gu, '_').slice(0, 48).replace(/^_+|_+$/g, '');
   return !name || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name) ? 'Unknown' : name;
 }
+// Вторая копия видео на том же диске не нужна: жёсткая ссылка места не занимает.
+async function place(src,dst) {
+  await fs.rm(dst,{force:true});
+  try { await fs.link(src,dst); } catch { await fs.copyFile(src,dst); }
+}
 async function createSession(job) {
   const map = mapFolder(job.map);
   const stamp = new Date();
@@ -79,9 +84,9 @@ async function publish(job, session, sources, signal, progress=()=>{}) {
   for (const src of sources) {
     const round=String(Number(src.clip.round)||0).padStart(2,'0');
     for (const {first,last,tick} of slices(src,fps)) {
-      const title=String(++n).padStart(4,'0')+' - R'+round+(tick==null?' - Clip':' - T'+tick);
+      const title=String(++n).padStart(4,'0')+' - R'+round+(src.clip.full?'':tick==null?' - Clip':' - T'+tick);
       await save(title,async tmp=>{
-        if (!first && last===src.frames) return fs.copyFile(src.file,tmp);
+        if (!first && last===src.frames) return place(src.file,tmp);
         const duration=(last-first)/fps;
         await run(['-ss',String(first/fps),'-i',src.file,'-t',String(duration),'-map','0:v:0',
           ...require('./quality.js').args(job),
@@ -94,7 +99,11 @@ async function publish(job, session, sources, signal, progress=()=>{}) {
   if (job.combine !== false && sources.length) {
     const incomplete=sources.length!==job.clips.length;
     await save('0000 - '+map+(incomplete?' - Partial':' - Full'),async tmp=>{
-      if (sources.length===1) return fs.copyFile(sources[0].file,tmp);
+      if (sources.length===1) return place(sources[0].file,tmp);
+      const need=(await Promise.all(sources.map(s=>fs.stat(s.file)))).reduce((n,s)=>n+s.size,0);
+      const disk=await fs.statfs(work).catch(()=>null);
+      if (disk && need*1.02>disk.bavail*disk.bsize)
+        throw Error('Отдельные файлы готовы, но для общего видео не хватает места: нужно '+(need/2**30).toFixed(1)+' ГБ');
       const audio=sources.some(s=>s.audio);
       const list=[],temp=[];
       try {

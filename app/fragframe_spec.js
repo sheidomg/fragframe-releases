@@ -15,7 +15,8 @@
     confirmed = false,
     frame = 0,
     lastFix = -1000,
-    lastState = '';
+    lastState = '',
+    ownPawn = -1;
   const resolve = () => {
     for (let i = 1; i <= 64; i++) {
       const e = mirv.getEntityFromIndex(i);
@@ -33,6 +34,7 @@
     target = 0;
     confirmed = false;
     lastState = '';
+    ownPawn = -1;
     lastFix = frame;
     if (!/^FRAGFRAME_[a-f0-9]+$/.test(marker)) marker = '';
     if (!/^\d{17}$/.test(steam)) {
@@ -55,8 +57,10 @@
       if (!c) return null;
       const pawn = mirv.getEntityFromIndex(mirv.getHandleEntryIndex(c.getPlayerPawnHandle()));
       if (!pawn) return null;
-      const t = mirv.getEntityFromIndex(mirv.getHandleEntryIndex(pawn.getObserverTargetHandle()));
+      const index = mirv.getHandleEntryIndex(pawn.getObserverTargetHandle());
+      const t = mirv.getEntityFromIndex(index);
       return {
+        pawn: t && t.isPlayerPawn() ? index : -1,
         mode: pawn.getObserverMode(),
         ctl: t && t.isPlayerPawn() ? mirv.getHandleEntryIndex(t.getPlayerControllerHandle()) : 0,
       };
@@ -86,6 +90,10 @@
       target = resolve();
     }
     const cur = target ? current() : null;
+    // Через 1,8 с после смерти игра отвязывает тело от игрока. Камера остаётся на том же теле до затемнения:
+    // это не смена цели, и spec_player здесь только сдвинул бы картинку.
+    if (cur && cur.ctl === target) ownPawn = cur.pawn;
+    else if (cur && confirmed && cur.mode === 2 && cur.ctl <= 0 && cur.pawn > 0 && cur.pawn === ownPawn) cur.ctl = target;
     // Диагностика: каждое изменение режима наблюдателя/цели пишется в журнал с тиком (причина пропажи POV)
     {
       const st = (cur ? cur.mode + ':' + cur.ctl : 'none') + ':' + target;

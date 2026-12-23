@@ -77,3 +77,7 @@ Applied on top of the patches above (see fragframe-scene.patch), same licence an
 - `mirv_fragframe_motion <breathing> <strafe roll> <jumps> <weapon> <inertia> <weapon to camera> <recoil style> <recoil> <recoil to camera> | 0`:
   smooth view, weapon movement and recoil during local demo playback, computed from demo time (FragFrameMotion.cpp).
 - `mirv_fragframe_avatar <SteamID64> "<jpg/png file>" | clear | debug 0|1`: uses a local picture file as the avatar of a player.
+
+## FRAGFRAME modification (2026-12-23)
+Added console command `mirv_fragframe_window <width> <height>` (see fragframe-window.patch, FragFrameWindow.cpp): resizes the game
+window beyond the desktop size so clips can be larger than the screen. Same licence and build options as above.

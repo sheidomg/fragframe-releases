@@ -83,7 +83,7 @@ if (Test-Path -LiteralPath $dxt) {
 $pov = Join-Path $project 'third_party\mirv-pov'
 $povDll = Join-Path $pov 'AfxHookSource2.dll'
 if (Test-Path -LiteralPath $povDll) {
-    if ((Get-FileHash -LiteralPath $povDll -Algorithm SHA256).Hash.ToLower() -ne '3a9ab8026a28db893c912372db7a8bab51847775d4c9975ce9a2803b1684c65d') { throw 'mirv-pov: контрольная сумма DLL не совпала' }
+    if ((Get-FileHash -LiteralPath $povDll -Algorithm SHA256).Hash.ToLower() -ne '8ecebc1b77c6097d3fa551adb81946d287397c6cf2e0b3e1ae46fb1941fb97b7') { throw 'mirv-pov: контрольная сумма DLL не совпала' }
     Copy-Item -LiteralPath $pov -Destination (Join-Path $out 'resources\mirv-pov') -Recurse -Force
     Write-Host '   POV HUD: mirv_pov встроен (исходники и лицензии в resources\mirv-pov)'
 } else { Write-Host '   POV HUD: third_party\mirv-pov нет — HUD как у игрока будет недоступен' }
@@ -126,7 +126,7 @@ if ((Test-Path -LiteralPath $updCfg) -and (Test-Path -LiteralPath (Join-Path $pr
     $u = Get-Content -LiteralPath $updCfg -Raw | ConvertFrom-Json
     if ($u.assets) {
         $assetUrl = ($u.assets -replace '\{version\}', $version) + "$name.exe"
-        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Новый адрес обновлений. Из 1.2.0: удобные настройки фрагментов, скорость капель, иней, снег, движение камеры и оружия, скин оружия больше не теряется в первом клипе.'
+        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Новый режим «Весь матч»: все раунды игрока от старта до смерти с голосами команды. Запись в разрешении больше экрана. Влажность больше не остаётся включённой в новых фрагментах.'
         if ($LASTEXITCODE -ne 0) { throw 'Не удалось подписать манифест обновления' }
         Write-Host "   Обновление: загрузи $name.exe и latest.json в релиз v$version"
     }

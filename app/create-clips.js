@@ -17,7 +17,15 @@ const toggle=(list,v)=>list.includes(v)?list.filter(x=>x!==v):[...list,v];
 
 class CreateClips extends React.Component{
   constructor(p){super(p);const d=p.demo,s=p.app.state.settings;
-    this.state={players:p.player?[p.player]:[],type:'kill',rounds:roundsOf(d),pov:'player',pre:s.pre??2,post:s.post??2,weapons:null,replace:false};}
+    this.state={players:p.player?[p.player]:[],type:'kill',rounds:roundsOf(d),pov:'player',pre:s.pre??2,post:s.post??2,weapons:null,replace:false,
+      mode:p.mode==='full'||!(d.events||[]).length?'full':'moments',who:p.player||d.players?.[0]?.id||'',lead:5,off:[],voice:true,blur:240,full:null,fullError:''};}
+  componentDidMount(){if(this.state.mode==='full')this.loadFull();}
+  // Раунды считает основной процесс: он знает смерти, включая гибель от бомбы и падения
+  async loadFull(){const {who,lead}=this.state,key=who+':'+lead;this.fullKey=key;if(!Number.isFinite(lead)||lead<0||lead>20){this.setState({full:null,fullError:'Секунд до старта: от 0 до 20'});return;}
+    try{const full=await window.ff.fullRounds({file:this.props.demo.path,player:who,lead});if(this.fullKey===key)this.setState({full,fullError:full.length?'':'Раунды в этой демке не найдены'});}
+    catch(e){if(this.fullKey===key)this.setState({full:null,fullError:e.message});}}
+  setFull(o){this.setState(o,()=>this.loadFull());}
+  setMode(mode){this.setState({mode},()=>{if(mode==='full'&&!this.state.full)this.loadFull();});}
   // моменты по игрокам/типу/раундам — до фильтра оружия
   base(){const {players,type,rounds}=this.state,rs=new Set(rounds),ps=new Set(players);
     return (this.props.demo.events||[]).filter(e=>ps.has(type==='kill'?e.attacker:e.victim)&&e.attacker!==e.victim&&rs.has(e.round));}
@@ -32,10 +40,27 @@ class CreateClips extends React.Component{
     const create=()=>app.action(async()=>{const options={...app.state.settings,pre:st.pre,post:st.post};
       const clips=await window.ff.planPicks({file:demo.path,picks:picks.map(e=>({tick:e.tick,victim:e.victim})),type:st.type,pov:st.pov,options});
       app.setState(s=>({settings:{...s.settings,pre:st.pre,post:st.post},picked:[],clips:st.replace?clips:[...s.clips.filter(c=>!clips.some(n=>n.start===c.start&&n.pov===c.pov))].concat(clips).sort((a,b)=>a.start-b.start),modal:false,tab:'generator',message:'Создано фрагментов: '+clips.length}));});
+    const mmss=t=>{const x=Math.round(t/64);return Math.floor(x/60)+':'+String(x%60).padStart(2,'0');};
+    const isFull=st.mode==='full',full=st.full||[],sel=full.filter(c=>!st.off.includes(c.round));
+    const createFull=()=>app.action(async()=>{
+      const set={recordVoices:st.voice,povVoice:'team',captureFps:Math.max(st.blur,app.state.settings.fps)};
+      const clips=sel.map(({survived,...c})=>({...c,overrides:{...set}}));
+      app.setState(s=>({settings:{...s.settings,combine:true,recordAudio:s.settings.recordAudio||st.voice},picked:[],clips:st.replace?clips:[...s.clips.filter(c=>!clips.some(n=>n.start===c.start&&n.pov===c.pov))].concat(clips).sort((a,b)=>a.start-b.start),modal:false,tab:'generator',message:'Раундов: '+clips.length+' · '+mmss(clips.reduce((n,c)=>n+c.end-c.start,0))}));});
+    const fullBody=[
+      head('Игрок'),
+      h('div',{className:'ccChips',key:'who'},...players.map(p=>chip(st.who===p.id,h(React.Fragment,null,app.face(p,'chipAva'),p.name),()=>this.setFull({who:p.id,off:[]}),p.id))),
+      head('Раунды',()=>this.setState({off:[]}),()=>this.setState({off:full.map(c=>c.round)})),
+      st.fullError?h('div',{className:'ccWarn'},st.fullError):h('div',{className:'ccChips ccRounds'},...full.map(c=>h('button',{key:c.round,className:'ccChip'+(st.off.includes(c.round)?'':' on'),'aria-pressed':!st.off.includes(c.round),
+        title:(c.survived?'Выжил':'Погиб')+' · убийств: '+c.kills,onClick:()=>this.setState({off:toggle(st.off,c.round)})},h('b',null,c.round),h('small',null,mmss(c.end-c.start)+(c.kills?' · '+c.kills+' K':''))))),
+      h('div',{className:'ccField'},h('label',null,'Секунд до старта раунда'),h('input',{type:'number',min:0,max:20,step:1,value:st.lead,onChange:e=>this.setFull({lead:e.target.value===''?'':+e.target.value})})),
+      h('div',{className:'ccField'},h('label',null,'Размытие движения'),h('select',{value:st.blur,onChange:e=>this.setState({blur:+e.target.value})},h('option',{value:60},'Без размытия · быстрее всего'),h('option',{value:240},'Лёгкое · 240 FPS'),h('option',{value:480},'Ровное · 480 FPS, вдвое дольше'),h('option',{value:900},'Максимум · 900 FPS, очень долго'))),
+      h('label',{className:'check ccCheck'},h('input',{type:'checkbox',checked:st.voice,onChange:e=>this.setState({voice:e.target.checked})}),'Голоса команды игрока'),
+      h('small',{className:'muted'},'Раунд идёт до смерти игрока и ещё 2 секунды. Если он выжил, до конца раунда и ещё 3 секунды. Получится общее видео и файл на каждый раунд.')];
     return h('div',{className:'modalShade',onClick:e=>{if(e.target===e.currentTarget)onClose();}},
       h('div',{className:'ccModal'},
-        h('div',{className:'ccTitle'},h('h2',null,'Создание фрагментов игрока'),h('div',{className:'spacer'}),h('button',{className:'ghost',onClick:onClose,title:'Закрыть'},'×')),
-        h('div',{className:'ccBody'},
+        h('div',{className:'ccTitle'},h('h2',null,isFull?'Весь матч игрока':'Создание фрагментов игрока'),h('div',{className:'spacer'}),h('button',{className:'ghost',onClick:onClose,title:'Закрыть'},'×')),
+        h('div',{className:'ccMode',role:'tablist'},...[['moments','Моменты'],['full','Весь матч']].map(([k,t])=>h('button',{key:k,role:'tab','aria-selected':st.mode===k,className:st.mode===k?'on':'',onClick:()=>this.setMode(k)},t))),
+        h('div',{className:'ccBody'},...(isFull?fullBody:[
           head('Игроки',()=>this.setState({players:players.map(p=>p.id)}),()=>this.setState({players:[]})),
           h('div',{className:'ccChips'},...players.map(p=>chip(st.players.includes(p.id),h(React.Fragment,null,app.face(p,'chipAva'),p.name),()=>this.setState({players:toggle(st.players,p.id)}),p.id))),
           h('div',{className:'ccField'},h('label',null,'Тип события'),h('select',{value:st.type,onChange:e=>this.setState({type:e.target.value})},h('option',{value:'kill'},'Убийство'),h('option',{value:'death'},'Смерть'))),
@@ -44,11 +69,11 @@ class CreateClips extends React.Component{
           h('div',{className:'ccField'},h('label',null,'POV'),h('select',{value:st.pov,onChange:e=>this.setState({pov:e.target.value})},h('option',{value:'player'},'Игрок'),h('option',{value:'enemy'},'Враг'))),
           num('pre','Секунд до момента'),num('post','Секунд после момента'),
           head('Оружие',()=>this.setState({weapons:null}),()=>this.setState({weapons:[]})),
-          weapons.length?h('div',{className:'ccChips'},...weapons.map(w=>chip(wsel.includes(w),wname(w),()=>this.setState({weapons:toggle(wsel,w)}),w))):h('small',{className:'muted'},'Нет моментов по выбранным игрокам и раундам'),
+          weapons.length?h('div',{className:'ccChips'},...weapons.map(w=>chip(wsel.includes(w),wname(w),()=>this.setState({weapons:toggle(wsel,w)}),w))):h('small',{className:'muted'},'Нет моментов по выбранным игрокам и раундам')]),
           h('label',{className:'check ccCheck'},h('input',{type:'checkbox',checked:st.replace,onChange:e=>this.setState({replace:e.target.checked})}),'Удалить текущие фрагменты'+(app.state.clips?.length?' ('+app.state.clips.length+')':'')),
-          st.pov==='enemy'?h('div',{className:'ccWarn'},'⚠ POV «Враг» — камера будет переключена на игрока, '+(st.type==='kill'?'которого вы убили.':'который вас убил.')):null),
-        h('div',{className:'ccFoot'},h('small',{className:'muted'},'Моментов: '+picks.length),h('div',{className:'spacer'}),
-          h('button',{className:'primary',disabled:!ok,onClick:create},'Создать фрагменты'),h('button',{onClick:onClose},'Отмена'))));}
+          !isFull&&st.pov==='enemy'?h('div',{className:'ccWarn'},'⚠ POV «Враг» — камера будет переключена на игрока, '+(st.type==='kill'?'которого вы убили.':'который вас убил.')):null),
+        h('div',{className:'ccFoot'},h('small',{className:'muted'},isFull?'Раундов: '+sel.length+' · '+mmss(sel.reduce((n,c)=>n+c.end-c.start,0)):'Моментов: '+picks.length),h('div',{className:'spacer'}),
+          h('button',{className:'primary',disabled:isFull?!sel.length:!ok,onClick:isFull?createFull:create},isFull?'Добавить раунды':'Создать фрагменты'),h('button',{onClick:onClose},'Отмена'))));}
 }
 window.FFCreateClips={CreateClips,roundsOf,wname,wkey};
 })();

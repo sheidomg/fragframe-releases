@@ -22,6 +22,8 @@ class GradePreview extends React.Component{constructor(p){super(p);this.state={p
       h('div',{className:'gradeNav'},h('button',{title:'Предыдущий кадр',onClick:()=>go(-1)},'‹'),h('b',null,(i+1)+' / '+n),h('button',{title:'Следующий кадр',onClick:()=>go(1)},'›'))),
     h('div',{className:'gradeBar'},h('button',{className:'ghost',onClick:()=>this.setState({after:!after})},after?'Показать до':'Показать после'),
       h('small',{className:'muted'},this.state.err||(pv?'Источник: '+pv.source+(this.state.busy?' · обновление…':''):''))));}}
+// Влажность и иней живут только в своих фрагментах: из общих настроек они попадали бы в каждый новый
+const SURFACE_SWITCHES=['wetEnabled','weaponDrops','weaponFrost'];
 const SCENE_KEYS=['weaponDrops','weaponWetness','weaponDropSpeed','weaponDry','weaponRain','weaponFrost','foliageEnabled','foliageStrength','smoothView','smoothBreathing','smoothStrafe','jumpMotion','weaponMotion','weaponMotionPower','weaponMotionInertia','weaponMotionCamera','weaponRecoil','weaponRecoilStyle','weaponRecoilPower','weaponRecoilCamera'];
 const KEYS=['bloom',...SCENE_KEYS,...['matPistol','matWeapon','matKnife','matGloves'].flatMap(k=>[k,k+'Color',k+'Glow']),'hud','hudMode','showXray','deathNoticeEnabled','deathNoticeSeconds','recordAudio','recordVoices','overrideCfgEnabled','overrideCfg','captureFps','exposure','fov','skyColorEnabled','skyColor','skyCloudsColor','disableClouds','skyMaterial','smokeColorEnabled','smokeColorT','smokeColorCt','xrayColorEnabled','xrayColorT','xrayColorCt',
   'killfeedColorEnabled','killfeedT','killfeedCt','killfeedStyleEnabled','kfBg','kfBgAlpha','kfLocalBg','kfLocalBgAlpha','kfBorder','kfBorderAlpha','killfeedHighlight','killfeedOnlyPlayer',
@@ -280,7 +282,7 @@ function render(st){
       const t=targets();if(!t.length)throw Error('Нет выбранных фрагментов');
       const overrides=pick(d);
       await api().validateFragment({...s.settings,...overrides});
-      const scene=s.fsScope==='all'?Object.fromEntries(Object.entries(overrides).filter(([k])=>/^(sky|disableClouds|smoke|xray|fog|rain|wet|lightning|radar|weaponD|weaponWetness|weaponRain|weaponFrost|foliage|worldColor)/.test(k))):{};
+      const scene=s.fsScope==='all'?Object.fromEntries(Object.entries(overrides).filter(([k])=>!SURFACE_SWITCHES.includes(k)&&/^(sky|disableClouds|smoke|xray|fog|rain|wet|lightning|radar|weaponD|weaponWetness|weaponRain|weaponFrost|foliage|worldColor)/.test(k))):{};
       st.setState(x=>({settings:{...x.settings,...scene},clips:x.clips.map((c,n)=>!t.includes(n)?c:{...c,...(x.fsScope==='one'?{start:d.start,end:d.end}:{}),overrides:{...c.overrides,...overrides}}),editClip:null,clipDraft:null,fsError:'',message:'Настройки применены: фрагментов '+t.length}));
     }catch(e){fail(e);}
   };

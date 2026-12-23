@@ -17,7 +17,9 @@ function rounds(ev,maxTick){
   for(const f of freeze){if(f.tick===null)continue;
     const end=ends.find(e=>e.tick>f.tick);
     const start=[...starts].reverse().find(t=>t<=f.tick)??Math.max(0,f.tick-1280);
-    const prev=out.at(-1);if(prev&&prev.n===f.r){prev.freeze=f.tick;continue;}// повторный фризтайм (тех. пауза)
+    const prev=out.at(-1);if(prev&&prev.n===f.r){// повторный фризтайм: тех. пауза или рестарт после разминки и ножевого
+      if(prev.end<f.tick){prev.start=start;prev.end=end?end.tick:maxTick;prev.winner=end?.winner||'';prev.reason=end?.reason||'';}
+      prev.freeze=f.tick;continue;}
     out.push({n:f.r,start,freeze:f.tick,end:end?end.tick:maxTick,winner:end?.winner||'',reason:end?.reason||''});}
   return out;
 }

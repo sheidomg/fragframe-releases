@@ -12,13 +12,17 @@ function normalize(header, raw, info = []) {
   };
   for (const x of Array.isArray(info) ? info : []) player(x.steamid || x.steam_id, x.name);
   let events = [];
+  const deaths = [];
   for (const e of raw || []) {
     const tick = n(e.tick);
     if (tick === null || tick < 0) continue;
     const a = player(e.attacker_steamid, e.attacker_name),
       v = player(e.user_steamid, e.user_name),
       s = player(e.assister_steamid, e.assister_name);
-    if (v) v.d++;
+    if (v) {
+      v.d++;
+      deaths.push({ tick, id: v.id });
+    }
     if (!a || !v || a.id === v.id) continue;
     a.k++;
     if (s && s.id !== a.id && s.id !== v.id) s.a++;
@@ -51,6 +55,7 @@ function normalize(header, raw, info = []) {
     map: header.map_name || header.mapName || 'Unknown',
     players: [...players.values()].sort((a, b) => b.k - a.k),
     events,
+    deaths,
     rounds: Math.max(0, ...events.map((x) => x.round)),
     maxTick: Math.max(n(header.playback_ticks) || 0, 0, ...events.map((x) => x.tick)),
     tickRate: 64,
@@ -98,4 +103,35 @@ function clipWindow(c, d, player) {
   if (death.tick < last) throw Error('Выбранный игрок погиб до последнего события. Раздели фрагменты или смени POV.');
   return { ...c, end: Math.min(c.end, death.tick + 16), cutOnDeath: death.tick };
 }
-module.exports = { normalize, plan, clipWindow };
+// Весь матч игрока: от конца закупки до смерти. Выживший виден до конца раунда и ещё SURVIVED тиков.
+const FALL = 128,
+  SURVIVED = 192;
+function fullRounds(d, player, { lead = 5, rounds = null } = {}) {
+  if (!d.players.some((p) => p.id === player)) throw Error('Игрок не найден в демке');
+  if (!Number.isFinite(lead) || lead < 0 || lead > 20) throw Error('Секунд до старта: 0–20');
+  const list = [...(d.roundList || [])].sort((a, b) => a.freeze - b.freeze),
+    out = [];
+  list.forEach((r, i) => {
+    if (rounds && !rounds.includes(r.n)) return;
+    if (![r.start, r.freeze, r.end].every(Number.isSafeInteger) || r.end <= r.freeze) return;
+    const next = list[i + 1];
+    const limit = Math.min(r.end + SURVIVED, next ? next.start : Infinity, d.maxTick || Infinity);
+    const death = (d.deaths || []).find((x) => x.id === player && x.tick >= r.freeze && x.tick < limit);
+    const start = Math.max(128, r.start, r.freeze - Math.round(lead * 64)),
+      end = death ? Math.min(death.tick + FALL, next ? next.start : Infinity, d.maxTick || Infinity) : limit;
+    if (end - start < 64) return;
+    out.push({
+      start,
+      end,
+      round: r.n,
+      kills: d.events.filter((e) => e.attacker === player && e.tick >= start && e.tick < end).length,
+      pov: player,
+      povName: d.players.find((p) => p.id === player).name,
+      full: true,
+      stream: true,
+      survived: !death,
+    });
+  });
+  return out;
+}
+module.exports = { normalize, plan, clipWindow, fullRounds };

@@ -1,4 +1,5 @@
 'use strict';
+const stream = require('./stream.cjs');
 const materials = require('./materials.cjs'),
   scene = require('./scene.cjs');
 const defaults = {
@@ -394,6 +395,8 @@ function validateCapture(j) {
 }
 function captureCommands(j) {
   validateCapture(j);
+  const live = stream.active(j) ? stream.commands(j) : null;
+  const store = live ? live.name : 'afxClassic';
   const out = [
     ...(j.anyDepth ? ['mirv_streams remove ffdepth'] : []),
     ...(j.recordDepth ? ['mirv_streams add depth ffdepth'] : []),
@@ -404,17 +407,18 @@ function captureCommands(j) {
     'mirv_streams record fps ' + j.captureFps,
     'mirv_streams record startMovieWav ' + Number(j.recordAudio),
   ];
+  if (live) out.push(live.create, live.target);
   if (j.captureFps !== j.fps)
     out.push(
       'mirv_streams settings add sampler FragFrameSampler',
-      'mirv_streams settings edit FragFrameSampler settings afxClassic',
+      'mirv_streams settings edit FragFrameSampler settings ' + store,
       'mirv_streams settings edit FragFrameSampler fps ' + j.fps,
       'mirv_streams settings edit FragFrameSampler exposure ' + Math.min(1, j.exposure),
       // Меньше 1 — в кадре остаётся след прошлых кадров, и картинка мутнеет даже при медленном движении
       'mirv_streams settings edit FragFrameSampler strength 1',
       'mirv_streams settings edit afxDefault settings FragFrameSampler',
     );
-  else out.push('mirv_streams settings edit afxDefault settings afxClassic');
+  else out.push('mirv_streams settings edit afxDefault settings ' + store);
   return [...out, ...materials.commands(j)];
 }
 function visualCommands(j) {
@@ -543,6 +547,10 @@ function migrateSharp(o) {
   for (const k of ['crf', 'qualityCpu', 'qualityNvenc']) if (out[k] === 12) out[k] = defaults[k];
   return out;
 }
+// Влажность и иней включаются только у фрагментов. До 1.3.0 они сохранялись и в общие настройки.
+function migrateSurfaces(o) {
+  return { ...o, wetEnabled: false, weaponDrops: false, weaponFrost: false };
+}
 function migrateJob(j) {
   if (!j || typeof j !== 'object' || 'radarScale' in j) return j;
   const step = (o) => ({ ...migrateSharp('killfeedOnlyPlayer' in j ? o : migrateLook(o)) });
@@ -610,6 +618,7 @@ module.exports = {
   visualCommands,
   migrateLook,
   migrateSharp,
+  migrateSurfaces,
   migrateJob,
   povCommands,
   importPreset,

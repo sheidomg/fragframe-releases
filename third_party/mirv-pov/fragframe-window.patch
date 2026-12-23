@@ -1,0 +1,64 @@
+--- a/AfxHookSource2/CMakeLists.txt
++++ b/AfxHookSource2/CMakeLists.txt
+@@ -251,6 +251,7 @@
+     ClientEntitySystem.h
+ 
+     FragFrameMotion.cpp
++    FragFrameWindow.cpp
+     MirvPovCore.cpp
+     MirvPovCore.h
+     MirvPovMvpMusic.cpp
+--- /dev/null
++++ b/AfxHookSource2/FragFrameWindow.cpp
+@@ -0,0 +1,51 @@
++#include "stdafx.h"
++
++// FRAGFRAME: a game window larger than the desktop.
++// CS2 fits its window to the desktop, so a 1920x1440 clip on a 1440x1080 screen came out as 1440x1080.
++// The window is resized without the size limits of the system and the game follows with its own render size.
++// The display mode is never touched.
++
++#include "WrpConsole.h"
++#include "../shared/AfxConsole.h"
++
++#include <stdlib.h>
++#include <string.h>
++
++namespace {
++BOOL CALLBACK FragFrameWindow_Find(HWND window, LPARAM result)
++{
++    DWORD process = 0;
++    char name[32] = {};
++    GetWindowThreadProcessId(window, &process);
++    if(process != GetCurrentProcessId() || !IsWindowVisible(window)) return TRUE;
++    if(0 == GetClassNameA(window, name, sizeof(name)) || 0 != strcmp(name, "SDL_app")) return TRUE;
++    *reinterpret_cast<HWND *>(result) = window;
++    return FALSE;
++}
++}
++
++CON_COMMAND(mirv_fragframe_window, "FRAGFRAME: size of the game picture, may exceed the desktop: <width> <height>. Without arguments prints the current size.")
++{
++    HWND window = nullptr;
++    RECT client = {}, frame = {};
++    EnumWindows(FragFrameWindow_Find, reinterpret_cast<LPARAM>(&window));
++    if(nullptr == window || !GetClientRect(window, &client) || !GetWindowRect(window, &frame)) {
++        advancedfx::Warning("mirv_fragframe_window 0 0\n");
++        return;
++    }
++    if(3 <= args->ArgC()) {
++        const int width = atoi(args->ArgV(1)), height = atoi(args->ArgV(2));
++        if(width < 128 || height < 128 || 7680 < width || 7680 < height) {
++            advancedfx::Warning("mirv_fragframe_window: 128..7680 expected\n");
++            return;
++        }
++        if(width != client.right || height != client.bottom) {
++            SetWindowPos(window, nullptr, 0, 0,
++                width + (frame.right - frame.left) - client.right,
++                height + (frame.bottom - frame.top) - client.bottom,
++                SWP_NOSENDCHANGING | SWP_NOZORDER | SWP_NOACTIVATE);
++            GetClientRect(window, &client);
++        }
++    }
++    advancedfx::Message("mirv_fragframe_window %d %d\n", (int)client.right, (int)client.bottom);
++}
