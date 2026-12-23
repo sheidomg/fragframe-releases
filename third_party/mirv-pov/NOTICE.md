@@ -81,3 +81,10 @@ Applied on top of the patches above (see fragframe-scene.patch), same licence an
 ## FRAGFRAME modification (2026-12-23)
 Added console command `mirv_fragframe_window <width> <height>` (see fragframe-window.patch, FragFrameWindow.cpp): resizes the game
 window beyond the desktop size so clips can be larger than the screen. Same licence and build options as above.
+
+Added console command `mirv_fragframe_snow <layers 0..6>` (see fragframe-snow.patch, FragFrameSnow.cpp): creates falling snow from
+particle effects written by the app (app/snow.cjs) during local demo playback and moves them with the camera. Same licence and build
+options as above.
+
+Added environment variable `FRAGFRAME_ADDON` (see fragframe-workshop.patch): folders separated by `|` that are added to the game's
+search paths, so a locally downloaded Steam Workshop map can be used during local demo playback. Same licence and build options as above.

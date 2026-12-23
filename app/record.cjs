@@ -17,6 +17,9 @@ const {
 const stream = require('./stream.cjs');
 const materials = require('./materials.cjs'),
   scene = require('./scene.cjs');
+const snow = require('./snow.cjs');
+const voices = require('./voices.cjs'),
+  workshop = require('./workshop.cjs');
 const overlay = require('./overlay.cjs');
 const reshade = require('./reshade.cjs');
 const pov = require('./pov.cjs');
@@ -163,7 +166,11 @@ async function encode(j, dir, log, signal) {
       );
   }
   await checkSize(j, input || frames[0], signal, log);
-  if (wav) args.push('-i', wav, '-map', '0:v:0', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k');
+  if (j.voiceTrack) {
+    if (!wav) throw Error('HLAE не записал звук игры');
+    args.push('-i', wav, '-i', j.voiceTrack, '-map', '0:v:0', '-map', '1:a:0', '-map', '2:a:0', '-c:a', 'aac', '-b:a', '192k');
+    args.push('-metadata:s:a:0', 'handler_name=Игра', '-metadata:s:a:1', 'handler_name=Голоса', '-disposition:a:0', 'default', '-disposition:a:1', '0');
+  } else if (wav) args.push('-i', wav, '-map', '0:v:0', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k');
   else if (input && j.recordAudio) args.push('-map', '0:v:0', '-map', '0:a?', '-c:a', 'aac');
   else args.push('-an');
   if (wav || (input && j.recordAudio)) args.push('-ar','48000','-ac','2');
@@ -309,6 +316,7 @@ async function verifyOutput(j, file, c, signal, log = () => {}) {
   let audio = 'без звука';
   if (j.recordAudio) {
     if (!au) throw Error('Звук включён, но аудиопоток не найден');
+    if (j.voiceTrack && data.streams.filter((x) => x.codec_type === 'audio').length !== 2) throw Error('Нет дорожки голосов');
     const ad = Number(au.duration),
       vd = Number(v.duration) || frames / j.fps;
     const diff = (ad - vd) * 1000;
@@ -506,6 +514,7 @@ async function run(j, report, signal) {
     }
   }
   const tracks = require('./tracks.cjs');
+  let voiceTracks = null;
   log(
     'FragFrame ' +
       require('./package.json').version +
@@ -526,9 +535,10 @@ async function run(j, report, signal) {
   }
   let hook = path.join(path.dirname(j.hlae), 'x64', 'AfxHookSource2.dll');
   j.povHook = null;
-  if (j.clips.some((c) => wantsPov(clipOptions(j, c)) || scene.needed(clipOptions(j, c)))) {
+  if (workshop.forDemo(j.workshopMap, j.map) || j.clips.some((c) => wantsPov(clipOptions(j, c)) || scene.needed(clipOptions(j, c)))) {
     hook = pov.install(j.hlae);
     j.povHook = hook;
+    if (j.clips.some((c) => scene.snow(clipOptions(j, c)) > 0)) snow.install(j.hlae);
     log('Сборка HLAE с mirv_pov (HUD как у игрока, эффекты поверхностей, движение камеры; HLAE ' + pov.HLAE_VERSION + ') ' + hook);
   } else {
     // Та же сборка умеет растягивать окно больше экрана. Без неё запись идёт на обычном HLAE
@@ -538,6 +548,39 @@ async function run(j, report, signal) {
     } catch (e) {
       log('Обычная сборка HLAE: ' + e.message);
     }
+  }
+  // Голоса отдельной дорожкой: читаем их из демки, а в игре выключаем
+  if (j.separateVoices) {
+    const list = j.clips.map((c) => ({ c, o: clipOptions(j, c) }));
+    const made = await voices.prepare(
+      {
+        demo: j.demo,
+        ffmpeg: j.ffmpeg,
+        dir: path.join(root, 'runtime', 'voices'),
+        clips: list.map(({ c, o }) => ({ start: c.start, end: c.end, player: o.player, mode: o.povVoice })),
+      },
+      signal,
+    );
+    if (made.unsupported)
+      log('В этой демке голоса в старом формате: они остались в общей дорожке', 'voices.warning');
+    else {
+      voiceTracks = made.clips;
+      log('Голоса отдельной дорожкой: игроков по клипам ' + made.clips.map((x) => x.players).join(', '), 'voices.ready');
+    }
+    j = {
+      ...j,
+      clips: j.clips.map((c) => ({ ...c, overrides: { ...c.overrides, recordAudio: true, recordVoices: !voiceTracks } })),
+    };
+  }
+  let playDemo = j.demo,
+    addonArgs = [];
+  const workshopKey = workshop.forDemo(j.workshopMap, j.map),
+    workshopRoot = path.join(root, 'runtime', 'workshop');
+  if (workshopKey) {
+    const m = await workshop.prepare({ demo: j.demo, game: j.game, key: workshopKey }, workshopRoot, signal);
+    playDemo = m.demo;
+    addonArgs = ['-addEnv', 'FRAGFRAME_ADDON=' + m.addon];
+    log('Карта из Мастерской: ' + m.from + ' → ' + m.map, 'workshop.ready');
   }
   const outputs = [], sources = [], published = [],
     failed = [];
@@ -625,6 +668,7 @@ async function run(j, report, signal) {
           'SteamAppId=730',
           '-addEnv',
           'USRLOCALCSGO=' + usrDir,
+          ...addonArgs,
         ],
         { cwd: path.dirname(j.hlae), windowsHide: false, stdio: 'ignore' },
       );
@@ -750,7 +794,7 @@ async function run(j, report, signal) {
           await gameWindow({ send, lines: () => lines, resolution: j.resolution, log, wait });
           mutedAvatars(send, log);
         }
-        send('playdemo ' + quote(j.demo));
+        send('playdemo ' + quote(playDemo));
         log('playdemo отправлен — ждём фактического воспроизведения (это не подтверждение)', 'playback.requested');
         const ds = await waitFor('начало воспроизведения демки', (x) => x.playing && x.tick > 0, 180000);
         log('Этап demo.started: демка воспроизводится, тик ' + ds.tick, 'demo.started');
@@ -987,8 +1031,8 @@ async function run(j, report, signal) {
           log('Этап capture.close: запись завершена (тик ' + c.end + '), ждём закрытия файлов', 'capture.close');
           await waitClosed(dir, signal, log);
           report({ phase: 'encoding' });
-          const partial = await encode(opts, dir, log, signal);
-          const vr = await verifyOutput(opts, partial, c, signal, log);
+          const partial = await encode({ ...opts, voiceTrack: voiceTracks?.[i].file }, dir, log, signal);
+          const vr = await verifyOutput({ ...opts, voiceTrack: !!voiceTracks }, partial, c, signal, log);
           const output = path.join(dir, 'FragFrame.mp4');
           await fsp.rm(output, { force: true });
           await fsp.rename(partial, output);
@@ -1038,7 +1082,7 @@ async function run(j, report, signal) {
             'sequence.complete',
           );
           outputs.push(output);
-          sources.push({file:output,clip:c,frames:vr.frames,audio:vr.hasAudio,sidecars:clipExtras,overlay:buttons?path.join(dir,'input_overlay.mov'):null});
+          sources.push({file:output,clip:c,frames:vr.frames,audio:vr.hasAudio,voices:!!voiceTracks,sidecars:clipExtras,overlay:buttons?path.join(dir,'input_overlay.mov'):null});
         };
         for (let i = first; i < stop; i++) {
           let err = null;
@@ -1137,6 +1181,8 @@ async function run(j, report, signal) {
     report({ lastStage, outputs: [...published, ...outputs], failedClips: j.clips.length - summary.completed });
     throw e;
   } finally {
+    // Копия демки весит сотни мегабайт, папка карты состоит из ссылок на файлы Steam
+    if (workshopKey) await workshop.clean(workshopRoot).catch((e) => log('Копия демки не удалена: ' + e.message, 'cleanup.warning'));
     try {
       fs.writeFileSync(
         path.join(root, 'summary.json'),
@@ -1297,8 +1343,10 @@ async function preview(j, log = () => {}) {
   quote(j.demo);
   validateCapture(j);
   const needPov = wantsPov(j);
-  const hook = needPov || scene.needed(j) ? pov.install(j.hlae) : path.join(path.dirname(j.hlae), 'x64', 'AfxHookSource2.dll');
+  const workshopKey = workshop.forDemo(j.workshopMap, j.map);
+  const hook = needPov || workshopKey || scene.needed(j) ? pov.install(j.hlae) : path.join(path.dirname(j.hlae), 'x64', 'AfxHookSource2.dll');
   if (!fs.existsSync(hook)) throw Error('AfxHookSource2.dll отсутствует');
+  if (scene.snow(j) > 0) snow.install(j.hlae);
   if (/cs2\.exe/i.test(await exec('tasklist.exe', ['/FI', 'IMAGENAME eq cs2.exe', '/NH'])))
     throw Error('Закрой CS2 перед просмотром');
   const server = net.createServer();
@@ -1312,6 +1360,13 @@ async function preview(j, log = () => {}) {
   const usrDir = path.join(previewDir, 'usrlocalcsgo');
   await fsp.mkdir(usrDir, { recursive: true });
   seedGraphics(usrDir, j.resolution, log);
+  let playDemo = j.demo;
+  const addonArgs = [];
+  if (workshopKey) {
+    const m = await workshop.prepare({ demo: j.demo, game: j.game, key: workshopKey }, path.join(previewDir, 'workshop'));
+    playDemo = m.demo;
+    addonArgs.push('-addEnv', 'FRAGFRAME_ADDON=' + m.addon);
+  } else await workshop.clean(path.join(previewDir, 'workshop')).catch(() => {});
   const [width, height] = j.resolution.split('x');
   const rsArgs = reshade.needed(j) ? reshade.prepare({ ...j, realTime: true }, path.join(previewDir, 'reshade')).args : [];
   const child = cp.spawn(
@@ -1337,6 +1392,7 @@ async function preview(j, log = () => {}) {
       'SteamAppId=730',
       '-addEnv',
       'USRLOCALCSGO=' + usrDir,
+      ...addonArgs,
     ],
     { cwd: path.dirname(j.hlae), windowsHide: false, stdio: 'ignore' },
   );
@@ -1378,7 +1434,7 @@ async function preview(j, log = () => {}) {
     send('demo_ui_mode 0');
     environment(send, j, false);
     if (hook === pov.file(j.hlae)) mutedAvatars(send);
-    send('playdemo ' + quote(j.demo));
+    send('playdemo ' + quote(playDemo));
     await until(
       async () => {
         const r = await status();

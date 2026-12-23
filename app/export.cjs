@@ -62,6 +62,7 @@ async function publish(job, session, sources, signal, progress=()=>{}) {
     const {stdout}=await exec(ffprobe,['-v','error','-count_packets','-show_entries',
       'stream=codec_type,width,height,nb_read_packets,duration','-of','json',file],opts);
     const streams=JSON.parse(stdout).streams;
+    if (audio && sources.every(s=>s.voices) && streams.filter(s=>s.codec_type==='audio').length!==2) throw Error('Нет дорожки голосов: '+path.basename(file));
     const v=streams.find(s=>s.codec_type==='video'), a=streams.find(s=>s.codec_type==='audio');
     if (!v || v.width+'x'+v.height!==job.resolution || +v.nb_read_packets!==count ||
         !Number.isFinite(+v.duration) || Math.abs(v.duration-count/fps)>0.05 ||
@@ -90,7 +91,7 @@ async function publish(job, session, sources, signal, progress=()=>{}) {
         const duration=(last-first)/fps;
         await run(['-ss',String(first/fps),'-i',src.file,'-t',String(duration),'-map','0:v:0',
           ...require('./quality.js').args(job),
-          ...(src.audio?['-map','0:a:0','-c:a','aac','-b:a','192k']:['-an']),
+          ...(src.audio?['-map','0:a','-c:a','aac','-b:a','192k']:['-an']),
           '-movflags','+faststart',tmp]);
         await verify(tmp,last-first,src.audio);
       });
@@ -122,7 +123,8 @@ async function publish(job, session, sources, signal, progress=()=>{}) {
         }
         const manifest=path.join(work,'concat.txt');
         await fs.writeFile(manifest,list.join('\n')+'\n');
-        await run(['-f','concat','-safe','1','-i',manifest,'-c','copy','-movflags','+faststart',tmp]);
+        await run(['-f','concat','-safe','1','-i',manifest,
+          ...(sources.every(s=>s.voices)?['-map','0','-metadata:s:a:0','handler_name=Игра','-metadata:s:a:1','handler_name=Голоса']:[]),'-c','copy','-movflags','+faststart',tmp]);
         await verify(tmp,sources.reduce((sum,s)=>sum+s.frames,0),audio);
       } finally {for(const file of temp) await fs.rm(file,{force:true}).catch(()=>{});}
     });

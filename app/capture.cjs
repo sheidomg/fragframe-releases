@@ -1,7 +1,8 @@
 'use strict';
 const stream = require('./stream.cjs');
 const materials = require('./materials.cjs'),
-  scene = require('./scene.cjs');
+  scene = require('./scene.cjs'),
+  workshop = require('./workshop.cjs');
 const defaults = {
   ...materials.defaults,
   ...scene.defaults,
@@ -46,6 +47,8 @@ const defaults = {
   deathNoticeEnabled: false,
   deathNoticeSeconds: 6,
   recordVoices: false,
+  separateVoices: false, // голоса второй звуковой дорожкой, для всего задания
+  workshopMap: '', // '<карта демки>:<id>/<карта>', для всего задания
   fov: 0,
   overrideCfgEnabled: false,
   overrideCfg: '',
@@ -356,6 +359,8 @@ function validateCapture(j) {
   )
     throw Error('Нужен относительный путь materials/... .vmat_c');
   if (!['', ...hudModes].includes(j.hudMode)) throw Error('Неизвестный режим HUD');
+  if (j.separateVoices !== undefined && typeof j.separateVoices !== 'boolean') throw Error('Некорректный флаг separateVoices');
+  if (j.workshopMap && !workshop.parse(j.workshopMap)) throw Error('Карта из Мастерской: неверное имя');
   for (const k of ['hud', 'showXray', 'deathNoticeEnabled', 'recordVoices', 'overrideCfgEnabled'])
     if (typeof j[k] !== 'boolean') throw Error('Некорректный флаг ' + k);
   for (const k of POV_FLAGS) if (j[k] !== undefined && typeof j[k] !== 'boolean') throw Error('Некорректный флаг ' + k);

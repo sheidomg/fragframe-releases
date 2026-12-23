@@ -100,8 +100,10 @@ function vpkRead(dirFile,want){const b=fs.readFileSync(dirFile);let o=0;const u3
   while(o<end){const ext=str();if(!ext)break;for(;;){const p=str();if(!p)break;for(;;){const n=str();if(!n)break;u32();const pre=u16(),arc=u16(),off=u32(),len=u32();u16();const preB=b.subarray(o,o+pre);o+=pre;
     if(p+'/'+n+'.'+ext===want){if(!len)return Buffer.from(preB);const af=dirFile.replace(/_dir\.vpk$/,'_'+String(arc).padStart(3,'0')+'.vpk');const fd=fs.openSync(af,'r');try{const x=Buffer.alloc(len);fs.readSync(fd,x,0,len,off);return Buffer.concat([preB,x]);}finally{fs.closeSync(fd);}}}}}
   return null;}
+// Только оглавление: сами карты весят сотни мегабайт
+function vpkTree(file){const fd=fs.openSync(file,'r');try{const h=Buffer.alloc(12);fs.readSync(fd,h,0,12,0);if(h.readUInt32LE(0)!==0x55aa1234)throw Error('Это не VPK');const b=Buffer.alloc(Math.min(fs.fstatSync(fd).size,28+h.readUInt32LE(8)));fs.readSync(fd,b,0,b.length,0);return b;}finally{fs.closeSync(fd);}}
 // Имена файлов архива, начинающиеся с prefix
-function vpkList(dirFile,prefix){const b=fs.readFileSync(dirFile);let o=4;const ver=b.readUInt32LE(o),tree=b.readUInt32LE(o+4);o=ver===2?28:12;const end=o+tree,out=[];const str=()=>{const e=b.indexOf(0,o),r=b.toString('utf8',o,e);o=e+1;return r;};
+function vpkList(dirFile,prefix){const b=vpkTree(dirFile);let o=4;const ver=b.readUInt32LE(o),tree=b.readUInt32LE(o+4);o=ver===2?28:12;const end=o+tree,out=[];const str=()=>{const e=b.indexOf(0,o),r=b.toString('utf8',o,e);o=e+1;return r;};
   while(o<end){const ext=str();if(!ext)break;for(;;){const p=str();if(!p)break;const hit=(p+'/').startsWith(prefix);for(;;){const n=str();if(!n)break;o+=18+b.readUInt16LE(o+4);if(hit)out.push(p+'/'+n+'.'+ext);}}}
   return out;}
 const gamePak=game=>{const r=game?path.resolve(game,'..','..','..','..','game','csgo','pak01_dir.vpk'):'';return r&&fs.existsSync(r)?r:'';};

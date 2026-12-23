@@ -9,6 +9,7 @@ const defaults = {
   weaponFrost: false,
   foliageEnabled: false,
   foliageStrength: 10,
+  snowLayers: 3,
   smoothView: false,
   smoothBreathing: 100,
   smoothStrafe: 70,
@@ -29,6 +30,7 @@ const LIMITS = {
   weaponDry: [0, 1, 'Интенсивность сухой поверхности: от 0 до 1'],
   weaponRain: [0, 2.5, 'Интенсивность дождя на поверхностях: от 0 до 2,5'],
   foliageStrength: [0, 20, 'Колебание листвы: от 0 до 20'],
+  snowLayers: [1, 6, 'Слои снега: от 1 до 6'],
   smoothBreathing: [0, 200, 'Сила дыхания: от 0 до 200%'],
   smoothStrafe: [0, 100, 'Наклон при стрейфе: от 0 до 100%'],
   weaponMotionPower: [0, 200, 'Движение оружия: от 0 до 200%'],
@@ -49,9 +51,11 @@ function validate(o) {
 }
 const wetness = (o) => (o.weaponDrops === true ? Math.min(1, value(o, 'weaponWetness')) : 0);
 const surfaces = (o) => wetness(o) > 0 || o.weaponFrost === true;
+// Снег из частиц самой CS2: летит в мире, а не поверх кадра
+const snow = (o) => (o.rainEnabled && o.rainKind === 'snow' ? Math.round(value(o, 'snowLayers')) : 0);
 const motion = (o) => !!(o.smoothView || o.jumpMotion || o.weaponMotion || o.weaponRecoil);
 // Нужна ли сборка хука FragFrame
-const needed = (o) => surfaces(o) || motion(o);
+const needed = (o) => surfaces(o) || motion(o) || snow(o) > 0;
 const n = (x) => String(+Number(x).toFixed(3));
 function commands(o) {
   const out = [];
@@ -68,6 +72,7 @@ function commands(o) {
   }
   if (o.anyFoliage || o.foliageEnabled)
     out.push('mirv_cvar_unhide_all', 'r_world_wind_strength ' + n((o.foliageEnabled ? value(o, 'foliageStrength') : 10) * WIND));
+  if (o.anySnow || snow(o)) out.push('mirv_fragframe_snow ' + snow(o));
   if (o.anyMotion || motion(o)) {
     const p = (on, k) => (on ? value(o, k) / 100 : 0);
     out.push(
@@ -93,5 +98,6 @@ const flags = (list) => ({
   anySurfaces: list.some(surfaces),
   anyFoliage: list.some((o) => !!o.foliageEnabled),
   anyMotion: list.some(motion),
+  anySnow: list.some((o) => snow(o) > 0),
 });
-module.exports = { defaults, validate, wetness, surfaces, motion, needed, commands, flags };
+module.exports = { defaults, validate, wetness, surfaces, motion, snow, needed, commands, flags };

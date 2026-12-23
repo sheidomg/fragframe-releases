@@ -1,0 +1,24 @@
+--- a/AfxHookSource2/main.cpp
++++ b/AfxHookSource2/main.cpp
+@@ -1316,6 +1316,21 @@
+ 			WideStringToUTF8String(USRLOCALCSGO, USRLOCALCSGO_copy);
+ 			if (USRLOCALCSGO_copy.size() > 0) g_pFileSystem->AddSearchPath(USRLOCALCSGO_copy.c_str(), "GAME");
+ 		}
++
++		// FRAGFRAME: folders with a Steam Workshop map chosen by the user, separated by |.
++		// The first one goes before the game's own files, the others after them.
++		const wchar_t* FRAGFRAME_ADDON = _wgetenv(L"FRAGFRAME_ADDON");
++		if (nullptr != FRAGFRAME_ADDON) {
++			std::string folders = "";
++			WideStringToUTF8String(FRAGFRAME_ADDON, folders);
++			for (size_t start = 0; start < folders.size();) {
++				size_t end = folders.find('|', start);
++				if (std::string::npos == end) end = folders.size();
++				if (start < end) g_pFileSystem->AddSearchPath(folders.substr(start, end - start).c_str(), "GAME",
++					0 == start ? SOURCESDK::CS2::PATH_ADD_TO_HEAD : SOURCESDK::CS2::PATH_ADD_TO_TAIL);
++				start = end + 1;
++			}
++		}
+ 	}
+ 
+ 	return result;

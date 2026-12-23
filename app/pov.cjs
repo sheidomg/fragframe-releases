@@ -3,7 +3,7 @@
 // исходники рядом в third_party/mirv-pov). Официальный <HLAE>\x64\AfxHookSource2.dll не трогаем: копия кладётся в
 // <HLAE>\x64pov\ — DLL считает папкой HLAE родителя своей папки, поэтому ресурсы HLAE (небо, скрипты) остаются доступны.
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
-const DLL_SHA256='8ecebc1b77c6097d3fa551adb81946d287397c6cf2e0b3e1ae46fb1941fb97b7';
+const DLL_SHA256='def6372b9a28af2d3fef58ecbfcfb14a9078436c0de1c591b13a05ea4d5ec3cc';
 const HLAE_VERSION='2.193.2';
 
 function source(){const c=[];if(process.resourcesPath)c.push(path.join(process.resourcesPath,'mirv-pov'));c.push(path.join(__dirname,'..','third_party','mirv-pov'));

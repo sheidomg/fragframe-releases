@@ -34,7 +34,7 @@ function needed(o) {
     o.reshade !== false &&
     (o.bloom > 0 ||
       !!o.fogEnabled ||
-      !!o.rainEnabled ||
+      (!!o.rainEnabled && o.rainKind !== 'snow') ||
       !!o.worldColorEnabled ||
       !!o.wetEnabled ||
       !!o.lightningEnabled ||
@@ -58,7 +58,7 @@ function validate(o) {
   }
   if (o.rainKind !== undefined && !['rain', 'snow'].includes(o.rainKind)) throw Error('Частицы: дождь или снег');
   if (o.weaponRain !== undefined) num(o.weaponRain, 0, 2.5, 'Интенсивность дождя на поверхностях');
-  if (o.rainEnabled) num(o.rainIntensity, 0, 3, 'Дождь');
+  if (o.rainEnabled && o.rainKind !== 'snow') num(o.rainIntensity, 0, 3, 'Дождь');
   if (o.wetEnabled) {
     num(o.wetCoverage, 0, 1, 'Влажность: покрытие');
     num(o.wetSpeed, 0, 3, 'Влажность: скорость');
@@ -89,7 +89,6 @@ function presetIni(o) {
     'FF_WorldColor=' + hex(o.worldColor || '#f0f0f0'),
     'FF_WorldIntensity=' + f(o.worldColorIntensity ?? 1),
     'FF_RainOn=' + b(o.rainEnabled && o.rainKind !== 'snow'),
-    'FF_SnowOn=' + b(o.rainEnabled && o.rainKind === 'snow'),
     'FF_RainIntensity=' + f(o.rainIntensity ?? 1.25),
     'FF_WetOn=' + b(o.wetEnabled),
     'FF_WetCoverage=' + f(o.wetCoverage ?? 0.9),

@@ -23,7 +23,7 @@ test('Поверхности: команда только по надобнос�
   assert.deepEqual(rain({...cap.defaults,weaponFrost:true}),['mirv_fragframe_rain 0 0 0 0 1']);
   assert.deepEqual(rain(cap.defaults),[]);
   assert.deepEqual(rain({...cap.defaults,anySurfaces:true}),['mirv_fragframe_rain 0 0 0 0 0']);
-  assert.deepEqual(scene.flags([cap.defaults,on]),{anySurfaces:true,anyFoliage:false,anyMotion:false});
+  assert.deepEqual(scene.flags([cap.defaults,on]),{anySurfaces:true,anyFoliage:false,anyMotion:false,anySnow:false});
   assert.equal(mat.enabled(on),false);assert.deepEqual(mat.layers(on),[]);
   assert.throws(()=>cap.validateCapture({...on,weaponWetness:3}),/Влажность/);
   assert.throws(()=>cap.validateCapture({...on,weaponDropSpeed:4}),/капель/);
@@ -35,8 +35,19 @@ test('Листва и движение камеры: по умолчанию к�
   assert.deepEqual(has({anyFoliage:true},/wind/),['r_world_wind_strength 40']);
   assert.deepEqual(has({smoothView:true},/motion/),['mirv_fragframe_motion 1 0.7 0 0 0 0 0 0 0']);
   assert.deepEqual(has({weaponRecoil:true,weaponRecoilStyle:'sharp'},/motion/),['mirv_fragframe_motion 0 0 0 0 0 0 2 1 0.2']);
-  assert.deepEqual(has({anyMotion:true},/motion/),['mirv_fragframe_motion 0 0 0 0 0 0 0 0 0']);
+  assert.deepEqual(has({anyMotion:true,anySnow:false},/motion/),['mirv_fragframe_motion 0 0 0 0 0 0 0 0 0']);
   assert.throws(()=>cap.validateCapture({...cap.defaults,weaponRecoilStyle:'x'}),/стиль/);
+});
+test('Снег: частицы CS2 вместо рисунка поверх кадра',()=>{
+  const cap=require('./capture.cjs'),scene=require('./scene.cjs'),rs=require('./reshade.cjs');
+  const o={...cap.defaults,rainEnabled:true,rainKind:'snow'},cmd=x=>cap.visualCommands(x).filter(c=>/fragframe_snow/.test(c));
+  assert.deepEqual(cmd(o),['mirv_fragframe_snow 3']);
+  assert.deepEqual(cmd(cap.defaults),[]);
+  assert.deepEqual(cmd({...cap.defaults,anySnow:true}),['mirv_fragframe_snow 0']);
+  assert.deepEqual(cmd({...o,rainKind:'rain'}),[]);
+  assert.equal(scene.needed(o),true);assert.equal(rs.needed(o),false);assert.equal(rs.needed({...o,rainKind:'rain'}),true);
+  assert.ok(!/snow/i.test(require('node:fs').readFileSync(require('node:path').join(__dirname,'reshade','FragFrame.fx'),'utf8')));
+  assert.throws(()=>cap.validateCapture({...o,snowLayers:9}),/Слои/);
 });
 test('Окно настроек знает каждый новый ключ',()=>{
   const text=require('node:fs').readFileSync(require('node:path').join(__dirname,'fragment-settings.js'),'utf8');
@@ -56,4 +67,14 @@ test('Скриншоты карт: номера по порядку, чужие 
   const D='panorama/images/map_icons/screenshots/720p/';
   assert.deepEqual(require('./mapshots.cjs').group([D+'de_nuke_2_png.vtex_c',D+'de_nuke_png.vtex_c',D+'lobby_mapveto_png.vtex_c','x/de_a_png.vtex_c',D+'de_ancient_night_1_png.vtex_c']),
     [{id:'de_ancient_night',files:[D+'de_ancient_night_1_png.vtex_c']},{id:'de_nuke',files:[D+'de_nuke_png.vtex_c',D+'de_nuke_2_png.vtex_c']}]);
+});
+test('Снег: свой эффект частиц кладётся в ресурсы HLAE и читается обратно',()=>{
+  const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),snow=require('./snow.cjs'),kv=require('./kv3.cjs');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ff-snow-'));try{
+    const files=snow.install(path.join(dir,'HLAE.exe'));
+    assert.deepEqual(files.map(f=>path.relative(dir,f).replaceAll('\\','/')),['snow','snow_far'].map(n=>'resources/AfxHookSource2/cs2/particles/fragframe/'+n+'.vpcf_c'));
+    for(const f of files){const r=kv.readResource(fs.readFileSync(f));assert.deepEqual(r.blocks.map(b=>b.type),['RERL','DATA']);
+      assert.equal(kv.readRERL(r.blocks[0].data)[0].name,snow.TEXTURE);assert.equal(kv.readKV3(r.blocks[1].data).root._class,'CParticleSystemDefinition');}
+    const t=fs.statSync(files[0]).mtimeMs;snow.install(path.join(dir,'HLAE.exe'));assert.equal(fs.statSync(files[0]).mtimeMs,t);
+  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });

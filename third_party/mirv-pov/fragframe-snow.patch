@@ -1,0 +1,149 @@
+--- a/AfxHookSource2/main.cpp
++++ b/AfxHookSource2/main.cpp
+@@ -25,6 +25,7 @@
+ #include "MirvTime.h"
+ #include "MirvPovCore.h"
+ #include "FragFrameMotion.h"
++#include "FragFrameSnow.h"
+ 
+ #include "../deps/release/prop/AfxHookSource/SourceSdkShared.h"
+ #include "../deps/release/prop/AfxHookSource/SourceInterfaces.h"
+@@ -662,6 +663,7 @@
+ 	float *pViewOrigin = (float*)((unsigned char *)ThisCViewSetup + AFXADDR_GET(cs2_client_CViewSetup_m_vecOrigin_offset));
+ 	float *pViewAngles = (float*)((unsigned char *)ThisCViewSetup + AFXADDR_GET(cs2_client_CViewSetup_m_angView_offset));
+ 
++	FragFrameSnow_OnView(pViewOrigin);
+ 	FragFrameMotion_OnView(curTime, pViewOrigin, pViewAngles, *pFov);
+ 
+ 	int width = *pWidth;
+--- a/AfxHookSource2/CMakeLists.txt
++++ b/AfxHookSource2/CMakeLists.txt
+@@ -251,6 +251,7 @@
+     ClientEntitySystem.h
+ 
+     FragFrameMotion.cpp
++    FragFrameSnow.cpp
+     FragFrameWindow.cpp
+     MirvPovCore.cpp
+     MirvPovCore.h
+--- /dev/null
++++ b/AfxHookSource2/FragFrameSnow.cpp
+@@ -0,0 +1,111 @@
++#include "stdafx.h"
++
++// FRAGFRAME: snow made of the game's particles. The effect files are written by the app (app/snow.cjs).
++// The flakes live in the world: they pass behind walls and players.
++// The effect follows control point 1, so it is moved together with the camera.
++
++#include "FragFrameSnow.h"
++
++#include "MirvPovCore.h"
++#include "SceneSystem.h"
++#include "addresses.h"
++#include "WrpConsole.h"
++#include "../shared/AfxConsole.h"
++
++#include <algorithm>
++#include <stdint.h>
++#include <stdlib.h>
++
++namespace {
++typedef unsigned char * (__fastcall * GetParticleManager_t)(void);
++typedef int * (__fastcall * CreateParticle_t)(unsigned char * manager, int * index, const char * name, int attach, int64_t, int64_t, int64_t, int64_t);
++typedef void (__fastcall * SetControlPoint_t)(unsigned char * manager, int index, int controlPoint, const float * value, int);
++
++constexpr int kMaxLayers = 6;
++constexpr int kNone = -1;
++constexpr int kWorldOrigin = 8;
++const char * const kNear = "particles/fragframe/snow.vpcf";
++const char * const kFar = "particles/fragframe/snow_far.vpcf";
++
++int g_Layers = 0;
++int g_Effects[kMaxLayers + 1] = { kNone, kNone, kNone, kNone, kNone, kNone, kNone };
++bool g_Failed = false;
++ULONGLONG g_ReadyAt = 0;
++
++// No map loads these files by itself, and an effect without a file stays invisible.
++void Load(const char * name)
++{
++    static void * held[4] = {};
++    static int count = 0;
++    void * resource = nullptr == g_pCResourceSystem ? nullptr : (void *)g_pCResourceSystem->PreCache(name);
++    if(nullptr == resource) return;
++    for(int i = 0; i < count; ++i) if(held[i] == resource) return;
++    if(count < 4) {
++        held[count++] = resource;
++        ++*(uint32_t *)((unsigned char *)resource + AFXADDR_GET(cs2_resourcesystem_ResourceBinding_m_nRefCount_offset));
++    }
++}
++
++unsigned char * Manager()
++{
++    if(0 == AFXADDR_GET(cs2_client_GetParticleManager) || 0 == AFXADDR_GET(cs2_client_CreateParticle) || 0 == AFXADDR_GET(cs2_client_UpdateParticle)) return nullptr;
++    return ((GetParticleManager_t)AFXADDR_GET(cs2_client_GetParticleManager))();
++}
++
++void Move(unsigned char * manager, int index, const float * origin)
++{
++    ((SetControlPoint_t)AFXADDR_GET(cs2_client_UpdateParticle))(manager, index, 1, origin, 0);
++}
++
++// Particles too far from the control point are removed by the effect itself.
++void Park(unsigned char * manager)
++{
++    const float away[3] = { 0, 0, -60000 };
++    for(int & effect : g_Effects) if(kNone != effect) { Move(manager, effect, away); effect = kNone; }
++}
++
++void Update(const float * origin)
++{
++    __try {
++        // Not in the menu and not while the demo is loading
++        if(nullptr == GetObservedPlayerPawn()) return;
++        if(0 == g_ReadyAt) { Load(kNear); Load(kFar); g_ReadyAt = GetTickCount64() + 500; }
++        if(GetTickCount64() < g_ReadyAt) return;
++        unsigned char * manager = Manager();
++        if(nullptr == manager) return;
++        for(int i = 0; i <= kMaxLayers; ++i) {
++            // The last one is the far ring around the player.
++            const bool wanted = i == kMaxLayers ? 0 < g_Layers : i < g_Layers;
++            if(!wanted) continue;
++            if(kNone == g_Effects[i]) {
++                int index = kNone;
++                ((CreateParticle_t)AFXADDR_GET(cs2_client_CreateParticle))(manager, &index, i == kMaxLayers ? kFar : kNear, kWorldOrigin, 0, 0, 0, 0);
++                g_Effects[i] = index;
++            }
++            if(kNone != g_Effects[i]) Move(manager, g_Effects[i], origin);
++        }
++    } __except(EXCEPTION_EXECUTE_HANDLER) { g_Failed = true; }
++}
++
++void ParkSafe()
++{
++    __try { if(unsigned char * manager = Manager()) Park(manager); }
++    __except(EXCEPTION_EXECUTE_HANDLER) { g_Failed = true; }
++}
++}
++
++void FragFrameSnow_OnView(const float * origin)
++{
++    if(0 < g_Layers && !g_Failed) Update(origin);
++}
++
++CON_COMMAND(mirv_fragframe_snow, "FRAGFRAME: falling snow made of the game's particles: <layers 0..6>, 0 is off. The effect starts anew on every call.")
++{
++    if(2 <= args->ArgC()) {
++        if(!g_Failed) ParkSafe();
++        g_ReadyAt = 0;
++        g_Layers = (std::max)(0, (std::min)(kMaxLayers, atoi(args->ArgV(1))));
++    }
++    advancedfx::Message("mirv_fragframe_snow layers=%i ready=%i effect=%i\n", g_Layers,
++        !g_Failed && 0 != AFXADDR_GET(cs2_client_GetParticleManager) && 0 != AFXADDR_GET(cs2_client_CreateParticle) && 0 != AFXADDR_GET(cs2_client_UpdateParticle) ? 1 : 0, g_Effects[0]);
++}
+--- /dev/null
++++ b/AfxHookSource2/FragFrameSnow.h
+@@ -0,0 +1,4 @@
++#pragma once
++
++// Called once per rendered view with the camera of the frame.
++void FragFrameSnow_OnView(const float * origin);

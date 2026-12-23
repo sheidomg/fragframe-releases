@@ -26,7 +26,6 @@ uniform float FF_FarUnits < ui_type = "drag"; ui_min = 100.0; ui_max = 100000.0;
 
 uniform bool  FF_RainOn < ui_label = "Rain"; > = false;
 uniform float FF_RainIntensity < ui_type = "drag"; ui_min = 0.0; ui_max = 3.0; > = 1.25;
-uniform bool  FF_SnowOn < ui_label = "Snow"; > = false;
 uniform bool  FF_WorldOn < ui_label = "World color"; > = false;
 uniform float3 FF_WorldColor < ui_type = "color"; > = float3(0.94, 0.94, 0.94);
 uniform float FF_WorldIntensity < ui_type = "drag"; ui_min = 0.0; ui_max = 1.0; > = 1.0;
@@ -217,25 +216,6 @@ float4 FF_EnvPS(float4 pos : SV_Position, float2 uv : TEXCOORD) : SV_Target
 			rain += on * streak * (0.35 - layer * 0.08) * depthMask;
 		}
 		col = col * (1.0 - 0.12 * saturate(FF_RainIntensity)) + rain * float3(0.75, 0.8, 0.88);
-	}
-	// снег: три слоя хлопьев, дальние мельче и медленнее
-	if (FF_SnowOn)
-	{
-		float snow = 0.0, t = FF_Time() * 0.001;
-		[unroll] for (int k = 0; k < 4; k++)
-		{
-			float scale = 9.0 + k * 8.0;
-			float2 p = float2(uv.x * BUFFER_WIDTH * BUFFER_RCP_HEIGHT, uv.y) * scale;
-			p.y -= t * (2.6 + k * 0.9);
-			p.x += sin(t * 0.7 + k * 2.1) * 0.6 + t * 0.35;
-			float2 cell = floor(p);
-			float h = FF_Hash(cell + k * 23.0), g = FF_Hash(cell.yx + k * 41.0);
-			float2 c = 0.5 + float2(sin(t * 1.3 + h * 6.28) * 0.2, g * 0.5 - 0.25);
-			float size = 0.05 + 0.06 * g;
-			float on = step(1.0 - 0.30 * FF_RainIntensity, h);
-			snow += on * (1.0 - smoothstep(size * 0.35, size, distance(frac(p), c))) * (0.75 - k * 0.12) * step(0.01 + k * 0.02, depth);
-		}
-		col = lerp(col, float3(0.95, 0.97, 1.0), saturate(snow));
 	}
 	return float4(col, 1.0);
 }
