@@ -20,8 +20,8 @@ function create({dir,server,electron,fetchImpl=globalThis.fetch}){
     }
     return safeStorage.decryptString(b);
   }catch{return '';}};
-  const api=async(p,init={})=>{const t=load();if(!t)throw Error('Не выполнен вход');const r=await fetchImpl(base+p,{...init,headers:{...(init.headers||{}),authorization:'Bearer '+t},redirect:'error',signal:AbortSignal.timeout(15000)});
-    if(r.status===401){logout();throw Error('Сессия истекла — войди через Steam снова');}if(!r.ok)throw Error('Сервер ответил '+r.status);return r.json();};
+  const api=async(p,init={},as='json')=>{const t=load();if(!t)throw Error('Не выполнен вход');const r=await fetchImpl(base+p,{...init,headers:{...(init.headers||{}),authorization:'Bearer '+t},redirect:'error',signal:AbortSignal.timeout(15000)});
+    if(r.status===401){logout();throw Error('Сессия истекла — войди через Steam снова');}if(!r.ok)throw Error('Сервер ответил '+r.status);return as==='text'?r.text():r.json();};
   async function avatarData(url){try{const u=new URL(url);if(u.protocol!=='https:'||!ALLOWED_HOSTS.test(u.hostname))return '';const r=await fetchImpl(url,{redirect:'error',signal:AbortSignal.timeout(8000)});const ct=r.headers.get('content-type')||'';if(!r.ok||!/^image\/(jpeg|png|gif|webp)$/.test(ct))return '';const b=Buffer.from(await r.arrayBuffer());return b.length<300000?'data:'+ct+';base64,'+b.toString('base64'):'';}catch{return '';}}
   async function get(force=false){if(!base)return {configured:false,user:null};if(!load())return {configured:true,user:null};
     if(!force&&cache&&Date.now()-cacheAt<600000)return {configured:true,user:cache};
@@ -53,5 +53,9 @@ function create({dir,server,electron,fetchImpl=globalThis.fetch}){
       w.loadURL(base+'/auth/steam?client=app&state='+state).catch(e=>{if(!finished&&!completing)finish(Error('Не удалось открыть вход Steam: '+e.message));});});}
   function logout(){cache=null;try{fs.rmSync(file,{force:true});}catch{}return {configured:!!base,user:null};}
   async function adminStats(days=30){const a=await get();if(!a.user?.admin)throw Error('Нет доступа');const d=Math.max(1,Math.min(90,Number(days)||30));return api('/stats?format=json&days='+d);}
-  return {get,login,logout,adminStats};}
+  const admin=async()=>{const a=await get();if(!a.user?.admin)throw Error('Нет доступа');};const period=d=>Math.max(1,Math.min(90,Number(d)||3));
+  async function adminErrors(days=3){await admin();return api('/errors?days='+period(days));}
+  async function adminErrorsText(days=3){await admin();return api('/errors?format=md&days='+period(days),{},'text');}
+  async function adminFixed(fp,fixed){await admin();return api('/errors',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fp:String(fp),fixed:!!fixed})});}
+  return {get,login,logout,adminStats,adminErrors,adminErrorsText,adminFixed};}
 module.exports={create};

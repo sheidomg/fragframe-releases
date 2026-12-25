@@ -130,7 +130,7 @@ if ((Test-Path -LiteralPath $updCfg) -and (Test-Path -LiteralPath (Join-Path $pr
     $u = Get-Content -LiteralPath $updCfg -Raw | ConvertFrom-Json
     if ($u.assets) {
         $assetUrl = ($u.assets -replace '\{version\}', $version) + "$name.exe"
-        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Старые демки: можно записывать матчи с осени 2023 до апреля 2026. Новая CS2 сама их не открывает, программа переделывает копию перед записью. Исходная демка не меняется. English: Older demos: record matches from autumn 2023 to April 2026. The new CS2 cannot open them, so the app converts a copy before recording. The original demo is not changed.'
+        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Номер версии виден в шапке окна. Анонимный отчёт об ошибках помогает быстрее их исправлять: ники, SteamID, пути и названия демок вырезаются, отключить можно в разделе «Справка». English: The version number is shown at the top of the window. Anonymous error reports help fix bugs faster: nicknames, SteamIDs, paths and demo names are removed, and you can turn them off on the Help page.'
         if ($LASTEXITCODE -ne 0) { throw 'Не удалось подписать манифест обновления' }
         Write-Host "   Обновление: загрузи $name.exe и latest.json в релиз v$version"
     }

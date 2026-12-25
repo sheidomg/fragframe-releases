@@ -179,3 +179,13 @@ button:has(>svg + span)>svg,.primary>svg:first-child,.jobFolder>svg:first-child{
 .top .langBtn:hover{background:#fff}
 
 .oldDemo{display:grid;gap:4px;line-height:1.45}
+
+.top .brandVersion{margin-left:7px;font-size:13px;font-weight:800;letter-spacing:0;color:inherit;font-variant-numeric:tabular-nums}
+
+.admErrHead{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.admErr{background:#ffffff8c;border:1px solid #fffa;border-radius:12px;margin:8px 0;padding:10px 14px}
+.admErr.fixed{opacity:.6}
+.admErr summary{cursor:pointer;overflow-wrap:anywhere}
+.admErr summary small{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px}
+.admErrBody{margin-top:10px}
+.admErr pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto;font-size:12px;line-height:1.45;background:#fff9;border-radius:8px;padding:10px;user-select:text}
