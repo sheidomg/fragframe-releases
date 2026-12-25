@@ -126,7 +126,7 @@ if ((Test-Path -LiteralPath $updCfg) -and (Test-Path -LiteralPath (Join-Path $pr
     $u = Get-Content -LiteralPath $updCfg -Raw | ConvertFrom-Json
     if ($u.assets) {
         $assetUrl = ($u.assets -replace '\{version\}', $version) + "$name.exe"
-        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Настоящий снег в игре вместо нарисованного. Голоса игроков отдельной звуковой дорожкой для монтажа. Запись на картах из Мастерской Steam.'
+        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Программа теперь и на английском: кнопка RU / EN вверху окна. О новой версии сообщает окно при входе. Запись не останавливается между моментами, в видео только голоса команды игрока. English: The app is now in English: use the RU / EN button at the top. A window tells you about new versions. Recording no longer stops between moments, and only the player team voices are recorded.'
         if ($LASTEXITCODE -ne 0) { throw 'Не удалось подписать манифест обновления' }
         Write-Host "   Обновление: загрузи $name.exe и latest.json в релиз v$version"
     }

@@ -48,6 +48,7 @@ test('Голоса: длина пакетов, место на дорожке, �
   assert.equal(at[1]-at[0],960);assert.equal(at[2]-at[1],960);assert.equal(at[3]-at[0],96000);
   assert.ok(V.wanted('team',2,2)&&!V.wanted('team',3,2)&&V.wanted('enemy',3,2)&&V.wanted('all',3,2));
   assert.equal(V.wanted('off',2,2),false);
+  for(const t of [undefined,0,1])assert.ok(!V.wanted('team',t,2)&&!V.wanted('team',2,t)&&!V.wanted('enemy',t,2),'неизвестная команда не попадает');
   assert.ok(V.loudness(new Float32Array(48000).fill(0.03))>1);assert.equal(V.loudness(new Float32Array(48000)),1);
 });
 test('Голоса: старый формат остаётся в игре, без речи дорожка пустая',t=>{
@@ -58,4 +59,14 @@ test('Голоса: старый формат остаётся в игре, бе
   fs.writeFileSync(file,demo('de_dust2',[voice(0)]));assert.deepEqual(V.build(args),{unsupported:true});
   fs.writeFileSync(file,demo('de_dust2'));const [c]=V.build(args).clips;
   assert.equal(c.players,0);assert.equal(fs.statSync(c.file).size,44+2*48000*2);
+});
+test('Очередь сжатия: запись не ждёт, ошибка не теряется, захват в работе один',async()=>{
+  const log=[],q=require('./finish.cjs')((i,a,e)=>log.push([i,a,e.message])),gate=()=>{let go;const p=new Promise(r=>go=r);return {p,go};};
+  const a=gate();let running=0,most=0;const job=(p,fail)=>async()=>{most=Math.max(most,++running);await p;running--;if(fail)throw Error(fail);};
+  await q.add(0,1,job(a.p));assert.ok(q.busy());
+  let second=false;const next=q.add(1,1,job(Promise.resolve(),'битый')).then(()=>second=true);
+  await new Promise(r=>setImmediate(r));assert.equal(second,false);
+  a.go();await next;await q.add(2,1,()=>{throw Error('сразу');});await q.settle();await q.settle();
+  assert.equal(most,1);assert.equal(q.busy(),false);
+  assert.deepEqual(log,[[1,1,'битый'],[2,1,'сразу']]);assert.deepEqual(q.redo.map(x=>x.i),[1,2]);
 });

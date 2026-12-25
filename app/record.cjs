@@ -166,10 +166,16 @@ async function encode(j, dir, log, signal) {
       );
   }
   await checkSize(j, input || frames[0], signal, log);
-  if (j.voiceTrack) {
+  if (j.voiceTrack && !j.separateVoices) {
+    if (!wav) throw Error('HLAE не записал звук игры');
+    const stereo = 'aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo';
+    args.push('-i', wav, '-i', j.voiceTrack, '-filter_complex');
+    args.push(`[1:a]${stereo}[g];[2:a]${stereo}[v];[g][v]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.98:level=0:latency=1[a]`);
+    args.push('-map', '0:v:0', '-map', '[a]', '-c:a', 'aac', '-b:a', '192k');
+  } else if (j.voiceTrack) {
     if (!wav) throw Error('HLAE не записал звук игры');
     args.push('-i', wav, '-i', j.voiceTrack, '-map', '0:v:0', '-map', '1:a:0', '-map', '2:a:0', '-c:a', 'aac', '-b:a', '192k');
-    args.push('-metadata:s:a:0', 'handler_name=Игра', '-metadata:s:a:1', 'handler_name=Голоса', '-disposition:a:0', 'default', '-disposition:a:1', '0');
+    args.push('-metadata:s:a:0', 'handler_name=Игра / Game', '-metadata:s:a:1', 'handler_name=Голоса / Voices', '-disposition:a:0', 'default', '-disposition:a:1', '0');
   } else if (wav) args.push('-i', wav, '-map', '0:v:0', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k');
   else if (input && j.recordAudio) args.push('-map', '0:v:0', '-map', '0:a?', '-c:a', 'aac');
   else args.push('-an');
@@ -549,27 +555,33 @@ async function run(j, report, signal) {
       log('Обычная сборка HLAE: ' + e.message);
     }
   }
-  // Голоса отдельной дорожкой: читаем их из демки, а в игре выключаем
-  if (j.separateVoices) {
+  // Голоса берём из демки и сами отбираем по команде, а в игре выключаем: её фильтр пропускал противников
+  {
     const list = j.clips.map((c) => ({ c, o: clipOptions(j, c) }));
-    const made = await voices.prepare(
-      {
-        demo: j.demo,
-        ffmpeg: j.ffmpeg,
-        dir: path.join(root, 'runtime', 'voices'),
-        clips: list.map(({ c, o }) => ({ start: c.start, end: c.end, player: o.player, mode: o.povVoice })),
-      },
-      signal,
-    );
-    if (made.unsupported)
-      log('В этой демке голоса в старом формате: они остались в общей дорожке', 'voices.warning');
-    else {
-      voiceTracks = made.clips;
-      log('Голоса отдельной дорожкой: игроков по клипам ' + made.clips.map((x) => x.players).join(', '), 'voices.ready');
+    const on = list.map(({ o }) => j.separateVoices || (o.recordAudio && o.recordVoices));
+    if (on.some(Boolean)) {
+      const made = await voices.prepare(
+        {
+          demo: j.demo,
+          ffmpeg: j.ffmpeg,
+          dir: path.join(root, 'runtime', 'voices'),
+          clips: list.map(({ c, o }, i) => ({ start: c.start, end: c.end, player: o.player, mode: on[i] ? o.povVoice || 'team' : 'off' })),
+        },
+        signal,
+      );
+      if (made.unsupported) log('В этой демке голоса в старом формате: их пишет сама игра', 'voices.warning');
+      else {
+        voiceTracks = made.clips.map((x, i) => (on[i] ? x : null));
+        const who = voiceTracks.map((x) => (x ? x.players : '-')).join(', ');
+        log('Голоса из демки' + (j.separateVoices ? ' отдельной дорожкой' : '') + ', игроков по клипам: ' + who, 'voices.ready');
+      }
     }
     j = {
       ...j,
-      clips: j.clips.map((c) => ({ ...c, overrides: { ...c.overrides, recordAudio: true, recordVoices: !voiceTracks } })),
+      clips: j.clips.map((c, i) => ({
+        ...c,
+        overrides: { ...c.overrides, ...(j.separateVoices ? { recordAudio: true } : {}), recordVoices: !voiceTracks && on[i] },
+      })),
     };
   }
   let playDemo = j.demo,
@@ -835,6 +847,9 @@ async function run(j, report, signal) {
         let samplerCreated = false;
         const streams = new Set(),
           streamCreated = new Set();
+        const finish = require('./finish.cjs')((i, attempt, e) => {
+          if (!signal.aborted) log('Клип ' + (i + 1) + ': ошибка (попытка ' + attempt + '): ' + e.message, 'sequence.failed');
+        });
         const recordClip = async (i, attempt) => {
           check();
           let c = j.clips[i],
@@ -847,7 +862,6 @@ async function run(j, report, signal) {
           const needPov = wantsPov(opts);
           {
             // Кадры пишутся без сжатия. Сетевые диски могут не сообщать свободное место.
-            const stat = await fsp.statfs(dir).catch(() => null);
             const live = stream.active(opts);
             if (live) {
               // Вторая попытка идёт через процессор: старая видеокарта могла не принять полный цвет
@@ -855,11 +869,14 @@ async function run(j, report, signal) {
               log('Длинный клип: видео сжимается во время записи (' + stream.engine(opts) + ')', 'stream.ready');
             }
             const bytes = live ? stream.estimate(opts, c) : materials.estimate(opts, c);
-            if (stat && bytes > stat.bavail * stat.bsize)
+            const tight = async () => (await fsp.statfs(dir).then((x) => x.bavail * x.bsize, () => Infinity)) < bytes;
+            // Кадры прошлого клипа ещё сжимаются и занимают место
+            if (finish.busy() && (await tight())) await finish.settle();
+            if (await tight())
               throw Error(
                 'Мало места на диске для клипа: нужно около ' +
                   Math.ceil(bytes / 2 ** 30) + ' ГБ, свободно ' +
-                  Math.floor((stat.bavail * stat.bsize) / 2 ** 30) + ' ГБ',
+                  Math.floor(await fsp.statfs(dir).then((x) => (x.bavail * x.bsize) / 2 ** 30)) + ' ГБ',
               );
           }
           const timeline = planClip(c, opts.player, marker, opts.captureFps, {
@@ -1030,9 +1047,12 @@ async function run(j, report, signal) {
           }
           log('Этап capture.close: запись завершена (тик ' + c.end + '), ждём закрытия файлов', 'capture.close');
           await waitClosed(dir, signal, log);
-          report({ phase: 'encoding' });
-          const partial = await encode({ ...opts, voiceTrack: voiceTracks?.[i].file }, dir, log, signal);
-          const vr = await verifyOutput({ ...opts, voiceTrack: !!voiceTracks }, partial, c, signal, log);
+          // CS2 не ждёт сжатия: готовый захват обрабатывается, пока пишется следующий момент.
+          await finish.add(i, attempt, () => finishClip(i, c, opts, dir));
+        };
+        const finishClip = async (i, c, opts, dir) => {
+          const partial = await encode({ ...opts, voiceTrack: voiceTracks?.[i]?.file }, dir, log, signal);
+          const vr = await verifyOutput({ ...opts, voiceTrack: !!j.separateVoices && !!voiceTracks }, partial, c, signal, log);
           const output = path.join(dir, 'FragFrame.mp4');
           await fsp.rm(output, { force: true });
           await fsp.rename(partial, output);
@@ -1082,43 +1102,65 @@ async function run(j, report, signal) {
             'sequence.complete',
           );
           outputs.push(output);
-          sources.push({file:output,clip:c,frames:vr.frames,audio:vr.hasAudio,voices:!!voiceTracks,sidecars:clipExtras,overlay:buttons?path.join(dir,'input_overlay.mov'):null});
+          sources.push({file:output,clip:c,frames:vr.frames,audio:vr.hasAudio,voices:!!j.separateVoices&&!!voiceTracks,sidecars:clipExtras,overlay:buttons?path.join(dir,'input_overlay.mov'):null});
         };
-        for (let i = first; i < stop; i++) {
-          let err = null;
-          for (let attempt = 1; attempt <= 2; attempt++) {
-            try {
-              report({ clip: i + 1, total: j.clips.length, phase: 'recording' });
-              if (attempt > 1) log('Клип ' + (i + 1) + ': повторная попытка', 'retry');
-              await recordClip(i, attempt);
-              err = null;
-              break;
-            } catch (e) {
-              if (signal.aborted) throw e;
-              err = e;
-              log('Клип ' + (i + 1) + ': ошибка (попытка ' + attempt + '): ' + e.message, 'sequence.failed');
+        try {
+          for (let i = first; i < stop; i++) {
+            let err = null;
+            for (let attempt = 1; attempt <= 2; attempt++) {
               try {
-                send('mirv_streams record end; mirv_cmd clear; fragframe_spec 0; host_framerate 0; demo_pause');
-              } catch {}
-              if (closed || /Мало места на диске|HLAE захватил/.test(e.message)) break;
-              await wait(2000);
+                report({ clip: i + 1, total: j.clips.length, phase: 'recording' });
+                if (attempt > 1) log('Клип ' + (i + 1) + ': повторная попытка', 'retry');
+                await recordClip(i, attempt);
+                err = null;
+                break;
+              } catch (e) {
+                if (signal.aborted) throw e;
+                err = e;
+                log('Клип ' + (i + 1) + ': ошибка (попытка ' + attempt + '): ' + e.message, 'sequence.failed');
+                try {
+                  send('mirv_streams record end; mirv_cmd clear; fragframe_spec 0; host_framerate 0; demo_pause');
+                } catch {}
+                if (closed || /Мало места на диске|HLAE захватил/.test(e.message)) break;
+                await wait(2000);
+              }
+            }
+            if (err) {
+              if (closed && !signal.aborted && !session.recovery) {
+                sessions.unshift({ ...session, first: i, recovery: true });
+                log(
+                  'Потеряно соединение с CS2. Сохраняем готовые клипы и повторим незавершённый один раз.',
+                  'playback.disconnected',
+                );
+                break;
+              }
+              failed.push({ clip: i + 1, error: err.message });
+              if (closed) {
+                for (let k = i + 1; k < stop; k++) failed.push({ clip: k + 1, error: 'пропущен: CS2 закрылся' });
+                break;
+              }
             }
           }
-          if (err) {
-            if (closed && !signal.aborted && !session.recovery) {
-              sessions.unshift({ ...session, first: i, recovery: true });
-              log(
-                'Потеряно соединение с CS2. Сохраняем готовые клипы и повторим незавершённый один раз.',
-                'playback.disconnected',
-              );
-              break;
-            }
-            failed.push({ clip: i + 1, error: err.message });
-            if (closed) {
-              for (let k = i + 1; k < stop; k++) failed.push({ clip: k + 1, error: 'пропущен: CS2 закрылся' });
-              break;
-            }
+        } finally {
+          report({ phase: 'encoding' });
+          await finish.settle();
+        }
+        // Клипы, которые не прошли проверку после записи: ещё одна попытка, пока CS2 открыта
+        for (let k = 0; k < finish.redo.length; k++) {
+          const { i, attempt, error } = finish.redo[k];
+          check();
+          if (attempt > 1 || closed || /HLAE захватил/.test(error.message)) {
+            failed.push({ clip: i + 1, error: error.message });
+            continue;
           }
+          log('Клип ' + (i + 1) + ': повторная попытка', 'retry');
+          try {
+            await recordClip(i, 2);
+          } catch (e) {
+            if (signal.aborted) throw e;
+            failed.push({ clip: i + 1, error: e.message });
+          }
+          await finish.settle();
         }
       } catch(e) {
         // The per-clip loop handles failures after preparation. Recover a connection
@@ -1144,6 +1186,9 @@ async function run(j, report, signal) {
         }
       }
     }
+    const order = (s) => j.clips.indexOf(s.clip);
+    sources.sort((a, b) => order(a) - order(b));
+    failed.sort((a, b) => a.clip - b.clip);
     summary.completed = outputs.length;
     summary.failed = failed;
     if (failed.length) {

@@ -19,6 +19,8 @@
 
 FragFrame открывает демку Counter-Strike 2, находит убийства и моменты, сам запускает игру, записывает клипы от лица игрока и сохраняет готовое видео.
 
+> **English.** FragFrame opens a Counter-Strike 2 demo, finds kills and highlights, starts the game by itself, records clips from the player's view and saves a finished video. The app and the installer are available in English: use the RU / EN button at the top of the window. [Download for Windows](https://github.com/sheidomg/fragframe-releases/releases/latest), file `FragFrame-Setup-….exe`. Windows 10/11 x64, Steam, Counter-Strike 2 and 1.4 GB of free space are required.
+
 ## Содержание
 
 - [Возможности](#возможности)
@@ -39,7 +41,8 @@ FragFrame открывает демку Counter-Strike 2, находит уби�
 - **Картинка.** Цвет неба, своё небо, смоки, X-Ray, киллфид, цветокоррекция с предпросмотром на картинках карт, глубина резкости.
 - **Окружение.** Дождь, снег с настоящими хлопьями в игре, молнии, туман, капли и иней на оружии.
 - **Камера и оружие.** Плавная камера, движение и отдача оружия, положение и материалы оружия.
-- **Обновления.** Новая версия появляется кнопкой в самой программе.
+- **Языки.** Русский и английский, переключаются кнопкой RU / EN.
+- **Обновления.** О новой версии программа сообщает при входе и обновляется одной кнопкой.
 
 | Визуал | Окружение | Цветокор |
 |---|---|---|
@@ -97,7 +100,7 @@ powershell -ExecutionPolicy Bypass -File Setup-Dev.ps1
 | `installer` | Установщик на C# |
 | `third_party` | Лицензии сторонних компонентов, исходник и правки модуля HLAE |
 | `tools` | Значок и данные exe |
-| `docs` | [Что нового](docs/RELEASE-1.4.0.md) по версиям |
+| `docs` | [Что нового](docs/RELEASE-1.5.0.md) по версиям |
 
 Серверной части (вход и ключи Pro) в репозитории нет.
 

@@ -168,7 +168,9 @@ function wav(pcm) {
   for (let i = 0; i < pcm.length; i++) b.writeInt16LE(Math.round(Math.max(-1, Math.min(1, pcm[i])) * 32767), 44 + i * 2);
   return b;
 }
-const wanted = (mode, team, own) => mode !== 'off' && (mode === 'all' || !own || !team || (mode === 'enemy' ? team !== own : team === own));
+// Без известной команды человек не попадает в запись: лучше пропустить голос, чем выдать противника
+const side = (t) => t === 2 || t === 3;
+const wanted = (mode, team, own) => mode === 'all' || (side(team) && side(own) && (mode === 'team' ? team === own : mode === 'enemy' && team !== own));
 
 // clips: [{start,end,player,mode}] → [{file,players}] для каждого клипа. Работает в потоке voices-worker.cjs
 function build({ demo, clips, ffmpeg, dir, teams }) {
@@ -177,8 +179,10 @@ function build({ demo, clips, ffmpeg, dir, teams }) {
   fs.mkdirSync(dir, { recursive: true });
   return {
     clips: clips.map((c, i) => {
-      const side = teams[c.start] || {};
-      const own = packets.filter((p) => p.tick >= c.start - AHEAD && p.tick < c.end && wanted(c.mode, side[p.player], side[c.player]));
+      const at = teams[c.start] || {};
+      const own = packets.filter(
+        (p) => p.tick >= c.start - AHEAD && p.tick < c.end && ((p.player === c.player && c.mode === 'team') || wanted(c.mode, at[p.player], at[c.player])),
+      );
       const file = path.join(dir, 'voices_' + (i + 1) + '.wav');
       fs.writeFileSync(file, wav(mix(ffmpeg, own, c)));
       return { file, players: new Set(own.map((p) => p.player)).size };

@@ -124,7 +124,7 @@ async function publish(job, session, sources, signal, progress=()=>{}) {
         const manifest=path.join(work,'concat.txt');
         await fs.writeFile(manifest,list.join('\n')+'\n');
         await run(['-f','concat','-safe','1','-i',manifest,
-          ...(sources.every(s=>s.voices)?['-map','0','-metadata:s:a:0','handler_name=Игра','-metadata:s:a:1','handler_name=Голоса']:[]),'-c','copy','-movflags','+faststart',tmp]);
+          ...(sources.every(s=>s.voices)?['-map','0','-metadata:s:a:0','handler_name=Игра / Game','-metadata:s:a:1','handler_name=Голоса / Voices']:[]),'-c','copy','-movflags','+faststart',tmp]);
         await verify(tmp,sources.reduce((sum,s)=>sum+s.frames,0),audio);
       } finally {for(const file of temp) await fs.rm(file,{force:true}).catch(()=>{});}
     });

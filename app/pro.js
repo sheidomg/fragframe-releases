@@ -1,7 +1,7 @@
 // Экран FragFrame Pro: статус лицензии, лимиты Free, покупка через lava.top и активация ключа
 (function(){const h=React.createElement;
 const PLANS=[['day','1 день','Попробовать Pro на один вечер'],['week','7 дней','Неделя без ограничений'],['month','30 дней','Выгоднее всего для постоянной работы']];
-const fmt=t=>new Date(t).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const fmt=t=>new Date(t).toLocaleString(window.FFI18n.locale,{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 class Page extends React.Component{constructor(p){super(p);this.state={st:null,key:'',email:'',plan:'month',busy:'',msg:'',err:'',waiting:false};}
   componentDidMount(){this.load();}componentWillUnmount(){clearInterval(this.t);}
   async load(){try{const st=await window.ff.license.status();this.setState({st});if(st.pending&&!st.pro)this.startPoll();}catch(e){this.setState({err:e.message});}}

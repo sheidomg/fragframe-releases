@@ -30,7 +30,7 @@ window.FFPremier=class Premier extends React.Component {
         ...(files||[]).map(row=>h('div',{className:'matchRow',key:row.file},
           h('span',{className:'tag'},row.label),
           h('b',{title:row.name},row.name),
-          h('small',null,new Date(row.time).toLocaleDateString('ru-RU')+' · '+(row.bytes/1048576).toFixed(1)+' МБ'),
+          h('small',null,new Date(row.time).toLocaleDateString(window.FFI18n.locale)+' · '+(row.bytes/1048576).toFixed(1)+' МБ'),
           h('button',{disabled:app.state.busy,onClick:()=>app.action(()=>app.import([row.file]))},'Импортировать')))));
   }
 };

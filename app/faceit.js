@@ -8,7 +8,7 @@ const h=React.createElement,F=React.Fragment;
 const LEVEL=['#eee','#eee','#1ce400','#1ce400','#ffc800','#ffc800','#ffc800','#ffc800','#ff6309','#ff6309','#fe1f00'];
 const cls=(...a)=>a.filter(Boolean).join(' ');
 const api=()=>window.ff.faceit;
-const date=s=>s?new Date(s*1000).toLocaleString('ru-RU',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
+const date=s=>s?new Date(s*1000).toLocaleString(window.FFI18n.locale,{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'';
 const mb=n=>n?(n/1048576).toFixed(0)+' МБ':'';
 
 class Page extends React.Component{

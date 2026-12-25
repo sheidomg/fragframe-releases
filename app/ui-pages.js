@@ -152,6 +152,17 @@
           h(
             'label',
             { className: 'stInline' },
+            'Язык',
+            h(
+              'select',
+              { value: s.language, onChange: (e) => setLanguage(app, e.target.value) },
+              h('option', { value: 'ru' }, 'Русский'),
+              h('option', { value: 'en' }, 'English'),
+            ),
+          ),
+          h(
+            'label',
+            { className: 'stInline' },
             'Масштаб',
             h(
               'select',
@@ -332,11 +343,11 @@
           h(
             'div',
             { key: x.id, className: 'abRow', title: x.detail },
-            h('span', null, x.name.toUpperCase()),
+            h('span', null, window.FFI18n.t(x.name).toUpperCase()),
             h(
               'b',
               { style: { color: color[x.level] } },
-              icon[x.level] + ' ' + x.detail,
+              icon[x.level] + ' ' + window.FFI18n.t(x.detail),
               x.fix
                 ? h('button', { style: { marginLeft: 8 }, onClick: () => window.ff.link(x.fix.link) }, x.fix.text)
                 : null,
@@ -417,7 +428,7 @@
       if (!st) return null;
       const err = this.state.err || st.error;
       const b = (t, fn, cls) =>
-        h('button', { className: 'updBtn ' + (cls || ''), title: st.notes || '', onClick: fn }, t);
+        h('button', { className: 'updBtn ' + (cls || ''), title: notesFor(st.notes), onClick: fn }, t);
       let el = null;
       if (st.status === 'available')
         el = b('⤓ Обновить до ' + st.version, () => this.run(() => window.ff.update.download()), 'primary');
@@ -453,6 +464,104 @@
         { className: 'updWrap' + (compact ? ' compact' : '') },
         el,
         !compact && err ? h('small', { className: 'updErr' }, err) : null,
+      );
+    }
+  }
+  // Язык меняется сразу: весь текст рисуется заново уже на новом языке
+  const setLanguage = (app, language) => {
+    window.FFI18n.set(language);
+    persist(app, { language });
+    app.forceUpdate();
+  };
+  function Language({ app }) {
+    const en = app.state.settings.language === 'en';
+    return h(
+      'button',
+      {
+        className: 'langBtn',
+        title: en ? 'Switch to Russian' : 'Switch to English',
+        onClick: () => setLanguage(app, en ? 'ru' : 'en'),
+      },
+      en ? 'EN' : 'RU',
+    );
+  }
+  // Описание версии приходит двумя языками подряд: «русский текст English: english text»
+  const notesFor = (notes) => {
+    const [ru, en] = String(notes || '').split(/\s*English:\s*/);
+    return (window.FFI18n.lang === 'en' ? en || ru : ru).trim();
+  };
+  // Окно о новой версии на весь экран. Появляется только при входе в программу, посреди работы не всплывает.
+  class UpdateScreen extends React.Component {
+    state = { st: null, open: false, busy: false, err: '' };
+    componentDidMount() {
+      if (!window.ff?.update) return;
+      this.since = Date.now();
+      const take = (st) =>
+        this.setState((s) => ({
+          st,
+          open: s.open || (!s.closed && st?.status === 'available' && Date.now() - this.since < 90000),
+        }));
+      this.off = window.ff.update.on(take);
+      window.ff.update.state().then(take).catch(() => {});
+      this.key = (e) => e.key === 'Escape' && this.state.open && this.later();
+      window.addEventListener('keydown', this.key);
+    }
+    componentWillUnmount() {
+      this.off?.();
+      window.removeEventListener('keydown', this.key);
+    }
+    later = () => {
+      if (this.state.busy && this.state.st?.status === 'downloading') window.ff.update.cancel().catch(() => {});
+      this.setState({ open: false, closed: true });
+    };
+    update = async () => {
+      this.setState({ busy: true, err: '' });
+      try {
+        let st = this.state.st;
+        if (st.status !== 'ready') st = await window.ff.update.download();
+        if (st?.status !== 'ready') throw Error(st?.error || 'Обновление ещё не скачано');
+        if (this.state.open) await window.ff.update.install();
+      } catch (e) {
+        this.setState({ err: e.message });
+      }
+      this.setState({ busy: false });
+    };
+    render() {
+      const { st, open, busy, err } = this.state,
+        work = this.props.app.state;
+      if (!open || !st || work.active || work.previewing || !['available', 'downloading', 'ready'].includes(st.status))
+        return null;
+      const loading = st.status === 'downloading',
+        notes = notesFor(st.notes);
+      return h(
+        'div',
+        { className: 'updScreen', role: 'dialog', 'aria-modal': true, 'aria-label': 'Доступно обновление' },
+        h(
+          'div',
+          { className: 'updCard' },
+          h('img', { src: 'brand/mark.png', alt: '' }),
+          h('h1', null, 'Вышла версия ' + st.version),
+          notes ? h('p', { className: 'updNotes' }, notes) : null,
+          h(
+            'div',
+            { className: 'updActs' },
+            h(
+              'button',
+              { className: 'primary', autoFocus: true, disabled: busy, onClick: this.update },
+              loading
+                ? 'Загрузка ' + (st.progress || 0) + '%'
+                : busy
+                  ? 'Запускаем установщик…'
+                  : st.status === 'ready'
+                    ? 'Установить и перезапустить'
+                    : 'Обновить сейчас',
+            ),
+            h('button', { onClick: this.later }, loading ? 'Отмена' : 'Позже'),
+          ),
+          loading ? h('progress', { max: 100, value: st.progress || 0, 'aria-label': 'Загрузка' }) : null,
+          err ? h('p', { className: 'updErr', role: 'alert' }, err) : null,
+          h('small', null, 'Программа закроется, обновится и откроется сама. Настройки и записи останутся.'),
+        ),
       );
     }
   }
@@ -524,5 +633,5 @@
       );
     }
   }
-  window.FFPages = { settings, Info, Update, applyTheme, ensureBg };
+  window.FFPages = { settings, Info, Update, UpdateScreen, Language, applyTheme, ensureBg };
 })();
