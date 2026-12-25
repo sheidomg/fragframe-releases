@@ -51,48 +51,10 @@ async function remapDemo(src, dst, to, signal) {
     if (!body) continue;
     if (c.cmd === D.CMD.signon) server = true;
     if (c.cmd === D.CMD.packet) world = true;
-    patches.push({
-      start: c.start,
-      end: c.end,
-      data: Buffer.concat([D.writeVarint(c.cmd), D.writeVarint(c.tick), D.writeVarint(body.length), body]),
-    });
+    patches.push(D.patch(c, body));
   }
   if (from !== to && (!server || !world)) throw Error('Не удалось поменять карту в этой демке');
-  const input = await fs.promises.open(src, 'r'),
-    output = await fs.promises.open(dst, 'w');
-  try {
-    const size = (await input.stat()).size,
-      buf = Buffer.allocUnsafe(8 << 20);
-    const copy = async (at, end) => {
-      while (at < end) {
-        signal?.throwIfAborted();
-        const { bytesRead } = await input.read(buf, 0, Math.min(buf.length, end - at), at);
-        if (!bytesRead) throw Error('Демка обрывается');
-        await output.write(buf, 0, bytesRead);
-        at += bytesRead;
-      }
-    };
-    let at = 16,
-      shift = 0;
-    const head = Buffer.alloc(16);
-    await input.read(head, 0, 16, 0);
-    for (const p of patches) shift += p.data.length - (p.end - p.start);
-    // смещения сводки и групп частиц в конце файла
-    for (const o of [8, 12]) {
-      const v = head.readUInt32LE(o);
-      if (v) head.writeUInt32LE((v + shift) >>> 0, o);
-    }
-    await output.write(head);
-    for (const p of patches) {
-      await copy(at, p.start);
-      await output.write(p.data);
-      at = p.end;
-    }
-    await copy(at, size);
-  } finally {
-    await input.close();
-    await output.close();
-  }
+  await D.writePatched(src, dst, patches, signal);
   return { from, to };
 }
 

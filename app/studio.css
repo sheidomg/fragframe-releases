@@ -177,3 +177,5 @@ button:has(>svg + span)>svg,.primary>svg:first-child,.jobFolder>svg:first-child{
 .app:has(.updScreen) .top{-webkit-app-region:no-drag}
 .top .langBtn{-webkit-app-region:no-drag;min-width:40px;padding:0 10px;height:32px;font-weight:650;color:#173961;border:1px solid #fffa;background:#ffffff8c;border-radius:18px}
 .top .langBtn:hover{background:#fff}
+
+.oldDemo{display:grid;gap:4px;line-height:1.45}

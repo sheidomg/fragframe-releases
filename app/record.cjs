@@ -19,7 +19,8 @@ const materials = require('./materials.cjs'),
   scene = require('./scene.cjs');
 const snow = require('./snow.cjs');
 const voices = require('./voices.cjs'),
-  workshop = require('./workshop.cjs');
+  workshop = require('./workshop.cjs'),
+  olddemo = require('./olddemo.cjs');
 const overlay = require('./overlay.cjs');
 const reshade = require('./reshade.cjs');
 const pov = require('./pov.cjs');
@@ -587,9 +588,19 @@ async function run(j, report, signal) {
   let playDemo = j.demo,
     addonArgs = [];
   const workshopKey = workshop.forDemo(j.workshopMap, j.map),
-    workshopRoot = path.join(root, 'runtime', 'workshop');
+    workshopRoot = path.join(root, 'runtime', 'workshop'),
+    oldRoot = path.join(root, 'runtime', 'olddemo');
+  const ready = await olddemo.prepare(j.demo, oldRoot, {
+    signal,
+    progress: (p) => log('Старая демка: перевожу в формат новой CS2 · ' + p + '%', 'demo.upgrade'),
+  });
+  playDemo = ready.demo;
+  if (ready.version) log('Старая демка: подготовлена копия для новой игры (CS2 ' + ready.version + ')', 'demo.ready');
   if (workshopKey) {
-    const m = await workshop.prepare({ demo: j.demo, game: j.game, key: workshopKey }, workshopRoot, signal);
+    const m = await workshop.prepare({ demo: playDemo, game: j.game, key: workshopKey }, workshopRoot, signal).catch(async (e) => {
+      await olddemo.clean(oldRoot).catch(() => {});
+      throw e;
+    });
     playDemo = m.demo;
     addonArgs = ['-addEnv', 'FRAGFRAME_ADDON=' + m.addon];
     log('Карта из Мастерской: ' + m.from + ' → ' + m.map, 'workshop.ready');
@@ -1227,6 +1238,7 @@ async function run(j, report, signal) {
     throw e;
   } finally {
     // Копия демки весит сотни мегабайт, папка карты состоит из ссылок на файлы Steam
+    await olddemo.clean(oldRoot).catch((e) => log('Копия демки не удалена: ' + e.message, 'cleanup.warning'));
     if (workshopKey) await workshop.clean(workshopRoot).catch((e) => log('Копия демки не удалена: ' + e.message, 'cleanup.warning'));
     try {
       fs.writeFileSync(
@@ -1387,6 +1399,7 @@ async function preview(j, log = () => {}) {
     throw Error('Некорректный момент');
   quote(j.demo);
   validateCapture(j);
+  olddemo.assertPlayable(j.demo);
   const needPov = wantsPov(j);
   const workshopKey = workshop.forDemo(j.workshopMap, j.map);
   const hook = needPov || workshopKey || scene.needed(j) ? pov.install(j.hlae) : path.join(path.dirname(j.hlae), 'x64', 'AfxHookSource2.dll');
@@ -1405,10 +1418,14 @@ async function preview(j, log = () => {}) {
   const usrDir = path.join(previewDir, 'usrlocalcsgo');
   await fsp.mkdir(usrDir, { recursive: true });
   seedGraphics(usrDir, j.resolution, log);
-  let playDemo = j.demo;
+  let playDemo = (
+    await olddemo.prepare(j.demo, path.join(previewDir, 'olddemo'), {
+      progress: (p) => log('Старая демка: перевожу в формат новой CS2 · ' + p + '%'),
+    })
+  ).demo;
   const addonArgs = [];
   if (workshopKey) {
-    const m = await workshop.prepare({ demo: j.demo, game: j.game, key: workshopKey }, path.join(previewDir, 'workshop'));
+    const m = await workshop.prepare({ demo: playDemo, game: j.game, key: workshopKey }, path.join(previewDir, 'workshop'));
     playDemo = m.demo;
     addonArgs.push('-addEnv', 'FRAGFRAME_ADDON=' + m.addon);
   } else await workshop.clean(path.join(previewDir, 'workshop')).catch(() => {});

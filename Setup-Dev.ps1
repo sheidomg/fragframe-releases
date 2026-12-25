@@ -11,7 +11,7 @@ Write-Host "Компоненты: $from"
 
 $vendor = Join-Path $project 'app\vendor'
 if (!(Test-Path -LiteralPath $vendor)) { Copy-Item -LiteralPath (Join-Path $from 'resources\app\vendor') -Destination $vendor -Recurse }
-foreach ($file in @('mirv-pov\AfxHookSource2.dll','reshade\ReShade64.dll','reshade\ReShade_advancedfx.addon','demotools2\DemoTools2.dll','directxtex\texconv.exe')) {
+foreach ($file in @('mirv-pov\AfxHookSource2.dll','reshade\ReShade64.dll','reshade\ReShade_advancedfx.addon','demotools2\DemoTools2.dll','directxtex\texconv.exe','cs2-demo-upgrade\cs2-demo-upgrade.exe')) {
     Copy-Item -LiteralPath (Join-Path $from "resources\$file") -Destination (Join-Path $project "third_party\$file") -Force
 }
 

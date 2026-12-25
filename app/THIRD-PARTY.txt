@@ -26,3 +26,6 @@ ReShade_advancedfx 1.4.1 — advancedfx.org, MIT. https://github.com/advancedfx/
 FragFrame.fx (app/reshade) — собственный шейдер FRAGFRAME (дождь, влажность, молнии, туман, Bloom, DOF).
 
 seek-bzip 2.0.0 (MIT) — https://www.npmjs.com/package/seek-bzip, lib/seek-bzip/LICENSE. Распаковка архивов BZ2.
+
+cs2-demo-upgrade 1.1.1 (старые демки) — ChetdeJong, GPL-3.0-or-later. https://github.com/ChetdeJong/cs2-demo-upgrade
+  Отдельная программа, собрана из неизменённого исходника. Лицензия и исходник: resources\cs2-demo-upgrade.

@@ -79,6 +79,10 @@ if (Test-Path -LiteralPath $dxt) {
     Copy-Item -LiteralPath (Join-Path $project 'third_party\directxtex') -Destination (Join-Path $out 'resources\directxtex') -Recurse -Force
     Write-Host '   Небо: сжатие BC6H (texconv) встроено'
 } else { Write-Host '   Небо: texconv нет — небо будет без сжатия' }
+# Старые демки: cs2-demo-upgrade (ChetdeJong, GPL-3.0) + лицензия + исходники
+$upg = Join-Path $project 'third_party\cs2-demo-upgrade'
+if ((Get-FileHash -LiteralPath (Join-Path $upg 'cs2-demo-upgrade.exe') -Algorithm SHA256).Hash.ToLower() -ne '23ecb3f5e79c53d73e0403e261f6aa145811e99bcab1e17a6e6594f0ad7ac33d') { throw 'cs2-demo-upgrade: контрольная сумма не совпала' }
+Copy-Item -LiteralPath $upg -Destination (Join-Path $out 'resources\cs2-demo-upgrade') -Recurse -Force
 # HUD как у игрока: AfxHookSource2 с mirv_pov (WangChuDi/advancedfx, AGPL-3.0-only) + лицензии + исходники
 $pov = Join-Path $project 'third_party\mirv-pov'
 $povDll = Join-Path $pov 'AfxHookSource2.dll'
@@ -95,7 +99,7 @@ $forbidden = Get-ChildItem -LiteralPath $out -File -Recurse | Where-Object {
     $_.Name -match 'faceit-app-key|sign-private|\.vmat_c$|\.vtex_c$|\.dem$|\.vpk$|^queue-v|^DemoTools2\.cfg$|^settings\.json$' -or $_.FullName -match '\\secrets\\'
 }
 if ($forbidden) {throw "Unexpected private content in the release: $($forbidden[0].Name)"}
-foreach ($rel in @('tools\hlae\HLAE.exe','tools\hlae\x64\AfxHookSource2.dll','resources\demotools2\DemoTools2.dll','resources\reshade\ReShade64.dll','resources\mirv-pov\AfxHookSource2.dll')) {
+foreach ($rel in @('tools\hlae\HLAE.exe','tools\hlae\x64\AfxHookSource2.dll','resources\demotools2\DemoTools2.dll','resources\reshade\ReShade64.dll','resources\mirv-pov\AfxHookSource2.dll','resources\cs2-demo-upgrade\cs2-demo-upgrade.exe')) {
     if (!(Test-Path -LiteralPath (Join-Path $out $rel))) {throw "Missing $rel"}
 }
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -126,7 +130,7 @@ if ((Test-Path -LiteralPath $updCfg) -and (Test-Path -LiteralPath (Join-Path $pr
     $u = Get-Content -LiteralPath $updCfg -Raw | ConvertFrom-Json
     if ($u.assets) {
         $assetUrl = ($u.assets -replace '\{version\}', $version) + "$name.exe"
-        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Установщик обновления запускается один раз. Программа теперь и на английском: кнопка RU / EN вверху окна. О новой версии сообщает окно при входе. Запись не останавливается между моментами, в видео только голоса команды игрока. English: The update installer starts only once. The app is now in English: use the RU / EN button at the top. A window tells you about new versions. Recording no longer stops between moments, and only the player team voices are recorded.'
+        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Старые демки: можно записывать матчи с осени 2023 до апреля 2026. Новая CS2 сама их не открывает, программа переделывает копию перед записью. Исходная демка не меняется. English: Older demos: record matches from autumn 2023 to April 2026. The new CS2 cannot open them, so the app converts a copy before recording. The original demo is not changed.'
         if ($LASTEXITCODE -ne 0) { throw 'Не удалось подписать манифест обновления' }
         Write-Host "   Обновление: загрузи $name.exe и latest.json в релиз v$version"
     }

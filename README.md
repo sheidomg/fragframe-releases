@@ -100,7 +100,7 @@ powershell -ExecutionPolicy Bypass -File Setup-Dev.ps1
 | `installer` | Установщик на C# |
 | `third_party` | Лицензии сторонних компонентов, исходник и правки модуля HLAE |
 | `tools` | Значок и данные exe |
-| `docs` | [Что нового](docs/RELEASE-1.5.1.md) по версиям |
+| `docs` | [Что нового](docs/RELEASE-1.6.0.md) по версиям |
 
 Серверной части (вход и ключи Pro) в репозитории нет.
 
@@ -108,6 +108,6 @@ powershell -ExecutionPolicy Bypass -File Setup-Dev.ps1
 
 Код FragFrame открыт для просмотра и проверки. Копировать, менять и распространять его можно с разрешения автора, см. [LICENSE](LICENSE).
 
-Модуль `AfxHookSource2` с нашими правками распространяется по AGPL-3.0: исходник и патчи лежат в [third_party/mirv-pov](third_party/mirv-pov). Остальные компоненты перечислены в [THIRD-PARTY.txt](app/THIRD-PARTY.txt).
+Модуль `AfxHookSource2` с нашими правками распространяется по AGPL-3.0: исходник и патчи лежат в [third_party/mirv-pov](third_party/mirv-pov). Старые демки переделывает отдельная программа cs2-demo-upgrade (ChetdeJong, GPL-3.0), её исходник лежит в [third_party/cs2-demo-upgrade](third_party/cs2-demo-upgrade). Остальные компоненты перечислены в [THIRD-PARTY.txt](app/THIRD-PARTY.txt).
 
 FragFrame не связана с Valve, Steam и FACEIT. Counter-Strike 2 и изображения из игры принадлежат Valve.

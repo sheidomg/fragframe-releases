@@ -217,4 +217,48 @@ function* commands(file, { from = 16 } = {}) {
     fs.closeSync(fd);
   }
 }
-module.exports = { CMD, varint, writeVarint, unsnappy, fields, field, bytesField, messages, BitWriter, commands };
+// Замена одной команды: новое содержимое пишется без сжатия
+const patch = (c, body) => ({
+  start: c.start,
+  end: c.end,
+  data: Buffer.concat([writeVarint(c.cmd), writeVarint(c.tick), writeVarint(body.length), body]),
+});
+// Копия демки с заменёнными командами, остальное копируется как есть
+async function writePatched(src, dst, patches, signal) {
+  const input = await fs.promises.open(src, 'r'),
+    output = await fs.promises.open(dst, 'w');
+  try {
+    const size = (await input.stat()).size,
+      buf = Buffer.allocUnsafe(8 << 20);
+    const copy = async (at, end) => {
+      while (at < end) {
+        signal?.throwIfAborted();
+        const { bytesRead } = await input.read(buf, 0, Math.min(buf.length, end - at), at);
+        if (!bytesRead) throw Error('Демка обрывается');
+        await output.write(buf, 0, bytesRead);
+        at += bytesRead;
+      }
+    };
+    let at = 16,
+      shift = 0;
+    const head = Buffer.alloc(16);
+    await input.read(head, 0, 16, 0);
+    for (const p of patches) shift += p.data.length - (p.end - p.start);
+    // смещения сводки и групп частиц в конце файла
+    for (const o of [8, 12]) {
+      const v = head.readUInt32LE(o);
+      if (v) head.writeUInt32LE((v + shift) >>> 0, o);
+    }
+    await output.write(head);
+    for (const p of patches) {
+      await copy(at, p.start);
+      await output.write(p.data);
+      at = p.end;
+    }
+    await copy(at, size);
+  } finally {
+    await input.close();
+    await output.close();
+  }
+}
+module.exports = { patch, writePatched, CMD, varint, writeVarint, unsnappy, fields, field, bytesField, messages, BitWriter, commands };
