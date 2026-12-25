@@ -63,3 +63,15 @@ test('Обновление: ошибка диска и сбой запуска �
   const fail=u.install();child.emit('error',Error('EACCES'));await assert.rejects(fail,/EACCES/);assert.equal(quit,0);
   const ok=u.install();child.emit('spawn');assert.equal(await ok,true);assert.equal(quit,1);
 });
+test('установщик обновления запускается один раз, даже если его вызвали дважды',async()=>{
+  const {EventEmitter}=require('node:events'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),http=require('node:http'),crypto=require('node:crypto');
+  const U=require('./updater.cjs'),tmp=fs.mkdtempSync(path.join(os.tmpdir(),'ff-once-')),data=Buffer.from('setup');
+  const srv=http.createServer((_q,r)=>r.end(data));await new Promise(r=>srv.listen(0,'127.0.0.1',r));
+  try{
+    let runs=0;const child=new EventEmitter();child.unref=()=>{};
+    const manifest={version:'9.9.9',url:'http://127.0.0.1:'+srv.address().port+'/x',size:data.length,sha256:crypto.createHash('sha256').update(data).digest('hex')};
+    const u=U.create({current:'1.0.0',tmpDir:tmp,spawn:()=>{runs++;return child;},quit:()=>{},busy:()=>false,initial:{status:'available',manifest,version:'9.9.9'}});
+    assert.equal((await u.download()).status,'ready');
+    const a=u.install(),b=u.install();child.emit('spawn');assert.equal(await a,true);assert.equal(await b,true);await u.install();assert.equal(runs,1);
+  }finally{srv.close();fs.rmSync(tmp,{recursive:true,force:true});}
+});

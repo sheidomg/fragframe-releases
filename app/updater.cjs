@@ -21,7 +21,7 @@ function verifyManifest(m,key=pubKey()){
   if(!ok)throw Error('Подпись манифеста обновления не прошла проверку');return m;}
 function signManifest(m,privB64){const k=crypto.createPrivateKey({key:Buffer.from(privB64.trim(),'base64'),format:'der',type:'pkcs8'});return {...JSON.parse(body(m)),sig:crypto.sign(null,Buffer.from(body(m)),k).toString('base64url')};}
 
-function create({current,tmpDir,spawn,quit,busy,initial}){let state={status:CONFIG.manifest?'idle':'off',current,...(initial||{})},file='',controller=null;
+function create({current,tmpDir,spawn,quit,busy,initial}){let state={status:CONFIG.manifest?'idle':'off',current,...(initial||{})},file='',controller=null,launched=null;
   const set=(o,emit)=>{state={...state,...o};emit?.(state);return state;};
   async function check(emit){if(!CONFIG.manifest)return set({status:'off'},emit);if(['downloading','ready'].includes(state.status))return state;
     set({status:'checking',error:''},emit);
@@ -42,7 +42,9 @@ function create({current,tmpDir,spawn,quit,busy,initial}){let state={status:CONF
       fs.rmSync(file,{force:true});fs.renameSync(part,file);return set({status:'ready',progress:100},emit);}
     catch(e){try{fs.rmSync(part,{force:true});}catch{}return set({status:'available',error:controller.signal.aborted?'Загрузка отменена':e.message},emit);}finally{controller=null;}}
   function cancel(){controller?.abort();}
-  function install(){if(state.status!=='ready'||!file||!fs.existsSync(file))throw Error('Обновление ещё не скачано');if(busy())throw Error('Дождись окончания записи — потом обнови');
+  // Повторный вызов (второе нажатие, другая кнопка) возвращает уже идущий запуск, а не открывает второй установщик
+  function install(){if(launched)return launched;const run=start();launched=run;if(typeof run?.catch==='function')run.catch(()=>{launched=null;});return run;}
+  function start(){if(state.status!=='ready'||!file||!fs.existsSync(file))throw Error('Обновление ещё не скачано');if(busy())throw Error('Дождись окончания записи — потом обнови');
     // повторная проверка файла перед запуском
     const h=crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');if(h!==state.manifest.sha256)throw Error('Файл обновления изменён — скачай заново');
     const child=spawn(file);if(typeof child?.once!=='function'){quit();return true;}

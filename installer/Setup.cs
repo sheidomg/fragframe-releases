@@ -255,6 +255,11 @@ public sealed class Setup : Form {
         }finally{busy=false;action.Enabled=desktop.Enabled=true;}
     }
     [STAThread] public static void Main(string[] args){
-        Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new Setup(Array.IndexOf(args,"/update")>=0));
+        // Второй установщик, запущенный одновременно, сразу закрывается: вдвоём они писали бы одни и те же файлы
+        bool first;
+        using(new System.Threading.Mutex(true,"FragFrame.Setup",out first)){
+            if(!first)return;
+            Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);Application.Run(new Setup(Array.IndexOf(args,"/update")>=0));
+        }
     }
 }

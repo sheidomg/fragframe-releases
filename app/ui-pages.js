@@ -517,10 +517,12 @@
     update = async () => {
       this.setState({ busy: true, err: '' });
       try {
-        let st = this.state.st;
-        if (st.status !== 'ready') st = await window.ff.update.download();
-        if (st?.status !== 'ready') throw Error(st?.error || 'Обновление ещё не скачано');
-        if (this.state.open) await window.ff.update.install();
+        // После загрузки программа сама запускает установщик, второй раз вызывать его нельзя
+        if (this.state.st.status === 'ready') await window.ff.update.install();
+        else {
+          const st = await window.ff.update.download();
+          if (st?.status !== 'ready') throw Error(st?.error || 'Обновление ещё не скачано');
+        }
       } catch (e) {
         this.setState({ err: e.message });
       }
