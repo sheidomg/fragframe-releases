@@ -78,12 +78,55 @@ function validate(j) {
     throw Error('Некорректные фрагменты');
   for (const c of j.clips) clipOptions(j, c);
 }
+const delivery_ = require('./export.cjs');
+const leftovers = require('./leftovers.cjs');
 function exec(file, args, signal) {
-  return new Promise((resolve, reject) =>
-    cp.execFile(file, args, { windowsHide: true, maxBuffer: 4 * 1024 * 1024, signal }, (e, out, err) =>
+  return new Promise((resolve, reject) => {
+    const p = cp.execFile(file, args, { windowsHide: true, maxBuffer: 4 * 1024 * 1024, signal }, (e, out, err) =>
       e ? reject(Error(err || e.message)) : resolve(out),
-    ),
-  );
+    );
+    if (/ffmpeg\.exe$/i.test(file)) calm(p.pid);
+  });
+}
+// Сжатие идёт с пониженным приоритетом: игра и компьютер остаются отзывчивыми
+const calm = delivery_.calm;
+const gameRunning = async (signal) =>
+  /cs2\.exe/i.test(await exec('tasklist.exe', ['/FI', 'IMAGENAME eq cs2.exe', '/NH'], signal));
+// Игру человека не закрываем: ждём, пока он закроет её сам, и продолжаем без повторного нажатия.
+async function waitGameClosed({ signal, wait, report, log, running = gameRunning, limit = 600000 }) {
+  if (!(await running(signal))) return;
+  report({ phase: 'Закрой CS2, запись начнётся сама' });
+  log('CS2 открыта. Закрой её, запись начнётся сама', 'game.wait');
+  for (let t = 0; t < limit; t += 2000) {
+    await wait(2000);
+    if (await running(signal)) continue;
+    await wait(3000);
+    report({ phase: '' });
+    return;
+  }
+  throw Error('Закрой CS2 перед записью');
+}
+// Проверяем видеокарту на том же размере и частоте: сначала лучшие настройки, потом простые, и только затем процессор.
+async function pickEncoder(j, log, signal, run = exec) {
+  if (j.encoder !== 'nvenc') return;
+  let first;
+  for (const plainNvenc of [false, true]) {
+    try {
+      await run(j.ffmpeg, ['-hide_banner', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=' + j.resolution + ':r=' + j.fps,
+        '-frames:v', '1', ...require('./quality.js').args({ ...j, plainNvenc }), '-pix_fmt', 'yuv420p', '-f', 'null', '-'], signal);
+      if (plainNvenc) {
+        j.plainNvenc = true;
+        log('Видеокарта не приняла настройки высокого качества, кодирую в обычном режиме · ' + first, 'encoder.plain');
+      }
+      return;
+    } catch (e) {
+      signal?.throwIfAborted();
+      first ||= String(e.message).trim().split(/\r?\n/).slice(0, 2).join(' | ').slice(0, 300);
+    }
+  }
+  j.encoder = 'cpu';
+  j.crf = Number.isInteger(j.qualityCpu) && j.qualityCpu >= 0 && j.qualityCpu <= 35 ? j.qualityCpu : 12;
+  log('NVENC недоступен. Выбран CPU · x264 CRF ' + j.crf + ' · ' + first, 'encoder.fallback');
 }
 async function files(dir) {
   let out = [];
@@ -478,8 +521,7 @@ async function run(j, report, signal) {
       await delay(Math.min(250, ms - i));
     }
   };
-  let procs = await exec('tasklist.exe', ['/FI', 'IMAGENAME eq cs2.exe', '/NH'], signal);
-  if (/cs2\.exe/i.test(procs)) throw Error('Закрой CS2 перед записью');
+  await waitGameClosed({ signal, wait, report, log });
   const server = net.createServer();
   await new Promise((r, x) => {
     server.once('error', x);
@@ -493,18 +535,7 @@ async function run(j, report, signal) {
   const root = exportSession.work;
   logFile = path.join(root, 'render.log');
   report({ workFolder: root, resultFolder: exportSession.folder });
-  if (j.encoder === 'nvenc') {
-    // A DLL alone doesn't establish that this GPU and driver support the selected format.
-    try {
-      await exec(j.ffmpeg,['-hide_banner','-v','error','-f','lavfi','-i','color=s='+j.resolution+':r='+j.fps,
-        '-frames:v','1',...require('./quality.js').args(j),'-pix_fmt','yuv420p','-f','null','-'],signal);
-    } catch (e) {
-      signal?.throwIfAborted();
-      j.encoder = 'cpu';
-      j.crf = Number.isInteger(j.qualityCpu) && j.qualityCpu>=0 && j.qualityCpu<=35 ? j.qualityCpu : 12;
-      log('NVENC недоступен. Выбран CPU · x264 CRF '+j.crf+' · '+e.message.slice(-300), 'encoder.fallback');
-    }
-  }
+  await pickEncoder(j, log, signal);
   if (j.inputOverlay) {
     log('Input overlay: чтение нажатий игрока из демки');
     buttons = new Array(j.clips.length);
@@ -668,7 +699,7 @@ async function run(j, report, signal) {
       await fsp.mkdir(usrDir, { recursive: true });
       log('Изоляция настроек CS2 (USRLOCALCSGO): ' + usrDir);
       seedGraphics(usrDir, j.resolution, log);
-      let child = cp.spawn(
+      const launch = () => cp.spawn(
         j.hlae,
         [
           '-customLoader',
@@ -695,9 +726,23 @@ async function run(j, report, signal) {
         ],
         { cwd: path.dirname(j.hlae), windowsHide: false, stdio: 'ignore' },
       );
-      gamePid = child.pid;
-      log('Запуск CS2 / HLAE в офлайн-режиме (-insecure)', 'launch');
-      const socket = await connectGame(child, port, wait, signal);
+      let socket;
+      let child = null;
+      for (let attempt = 1; !socket; attempt++) {
+        child ||= launch();
+        gamePid = child.pid;
+        log('Запуск CS2 / HLAE в офлайн-режиме (-insecure)', 'launch');
+        try {
+          socket = await connectGame(child, port, wait, signal);
+        } catch (e) {
+          // HLAE закрылась, а игра не появилась: обычно помогает повторный запуск
+          if (attempt > 1 || signal.aborted || !e.relaunch) throw e;
+          log(e.message + ' Повторяем запуск один раз.', 'launch.retry');
+          await wait(4000);
+          // Игра могла появиться с опозданием: вторую копию не открываем
+          if (!(await gameRunning(signal))) child = null;
+        }
+      }
       log('Консоль CS2 подключена', 'console.connected');
       let clipLog = null,
         colorConfirmed = false;
@@ -868,7 +913,7 @@ async function run(j, report, signal) {
             dir = path.join(root, 'clip_' + String(i + 1).padStart(3, '0'));
           await fsp.rm(dir, { recursive: true, force: true });
           await fsp.mkdir(dir, { recursive: true });
-          report({ clip: i + 1, total: j.clips.length, phase: 'recording' });
+          report({ clip: i + 1, total: j.clips.length, phase: attempt > 1 ? 'retry' : 'recording' });
           let marker = 'FRAGFRAME_' + crypto.randomBytes(8).toString('hex');
           const needPov = wantsPov(opts);
           {
@@ -1059,6 +1104,7 @@ async function run(j, report, signal) {
           log('Этап capture.close: запись завершена (тик ' + c.end + '), ждём закрытия файлов', 'capture.close');
           await waitClosed(dir, signal, log);
           // CS2 не ждёт сжатия: готовый захват обрабатывается, пока пишется следующий момент.
+          if (finish.busy()) report({ phase: 'processing' });
           await finish.add(i, attempt, () => finishClip(i, c, opts, dir));
         };
         const finishClip = async (i, c, opts, dir) => {
@@ -1067,8 +1113,7 @@ async function run(j, report, signal) {
           const output = path.join(dir, 'FragFrame.mp4');
           await fsp.rm(output, { force: true });
           await fsp.rename(partial, output);
-          // Промежуточное видео раунда больше не нужно: на целый матч их набралось бы несколько гигабайт
-          if (stream.active(opts) && !j.keepCapture) await fsp.rm(path.join(dir, 'capture'), { recursive: true, force: true }).catch(() => {});
+          let keep = !!j.keepCapture;
           if (!j.keepCapture && materials.enabled(opts)) {
             // Only transient masks created by this run. Keep source frames and any requested viewmodel export.
             for (const file of await files(path.join(dir, 'capture'))) {
@@ -1091,7 +1136,7 @@ async function run(j, report, signal) {
               const v = await encodeViewmodel(opts, dir, log, signal, vr.frames);
               if (v) clipExtras.push(v);
             } catch (e) {
-              summary.retainCapture=true;
+              summary.retainCapture = keep = true;
               log('Viewmodel не сохранён. Оставлены исходники · ' + e.message, 'capture.warning');
             }
           }
@@ -1108,6 +1153,8 @@ async function run(j, report, signal) {
             log('Input overlay: ' + ov);
             // Published alongside matching clips after the video boundaries are verified.
           }
+          // MP4 проверен, слои сохранены: исходники больше не нужны. Иначе 30 клипов занимают около 100 ГБ до конца записи.
+          if (!keep) await leftovers.dropCapture(dir).catch((e) => log('Не удалось очистить временные файлы: ' + e.message, 'cleanup.warning'));
           log(
             'Этап sequence.complete: клип ' + (i + 1) + ' опубликован (' + vr.frames + ' кадров) ' + output,
             'sequence.complete',
@@ -1120,7 +1167,6 @@ async function run(j, report, signal) {
             let err = null;
             for (let attempt = 1; attempt <= 2; attempt++) {
               try {
-                report({ clip: i + 1, total: j.clips.length, phase: 'recording' });
                 if (attempt > 1) log('Клип ' + (i + 1) + ': повторная попытка', 'retry');
                 await recordClip(i, attempt);
                 err = null;
@@ -1215,9 +1261,9 @@ async function run(j, report, signal) {
       if (!outputs.length) throw Error(msg);
       report({ error: msg });
     }
-    report({ phase:'Экспорт' });
+    report({ phase: 'Сборка видео' });
     log('Экспорт в ' + exportSession.folder, 'export.start');
-    const videos = await delivery.publish(j, exportSession, sources, signal, file => published.push(file));
+    const videos = await delivery.publish(j, exportSession, sources, signal, file => published.push(file), (text, quiet) => { report({ phase: text }); if (!quiet) log(text, 'export.start'); });
     summary.videos = videos.map(file => path.basename(file));
     summary.map = exportSession.map;
     log('Готово MP4: ' + videos.length, 'export.complete');
@@ -1234,9 +1280,18 @@ async function run(j, report, signal) {
     summary.failed = failed;
     summary.status = signal.aborted ? 'STOPPED' : 'FAILED';
     summary.error = e.message;
+    // Готовые клипы не пропадают при остановке: они попадают в папку результата
+    const saved = await delivery.rescue(exportSession, sources, published, j.fps).catch(() => false);
+    if (saved) log('Готовые клипы сохранены: ' + exportSession.folder, 'export.rescued');
+    if (saved && !sources.some((s) => s.overlay || s.sidecars?.length)) {
+      await tracks.release(exportSession, sources).catch(() => {});
+      outputs.length = 0;
+    }
     report({ lastStage, outputs: [...published, ...outputs], failedClips: j.clips.length - summary.completed });
     throw e;
   } finally {
+    // Остановка или ошибка: недописанные исходники не должны оставаться на диске
+    if (!j.keepCapture && !summary.retainCapture) await leftovers.dropRun(root).catch(() => {});
     // Копия демки весит сотни мегабайт, папка карты состоит из ссылок на файлы Steam
     await olddemo.clean(oldRoot).catch((e) => log('Копия демки не удалена: ' + e.message, 'cleanup.warning'));
     if (workshopKey) await workshop.clean(workshopRoot).catch((e) => log('Копия демки не удалена: ' + e.message, 'cleanup.warning'));
@@ -1338,6 +1393,7 @@ function launchProblem(list, exitCode) {
     (faceit
       ? ' Открыт FACEIT. Для офлайн-просмотра заверши сессию FACEIT, закрой клиент и античит через их меню.'
       : '') +
+    (/\bsteam\.exe\b/i.test(list) ? '' : ' Steam не запущен: открой его и войди в аккаунт.') +
     ' Проверь сообщение HLAE, путь к cs2.exe и вход в Steam.'
   );
 }
@@ -1371,7 +1427,7 @@ async function connectGame(child, port, wait, signal) {
       const list = await exec('tasklist.exe', ['/FO', 'CSV', '/NH'], signal).catch(() => '');
       if (list) {
         const issue = launchProblem(list, child.exitCode);
-        if (issue) throw Error(issue);
+        if (issue) throw Object.assign(Error(issue), { relaunch: child.exitCode != null && !/FACEIT/.test(issue) });
       }
       nextCheck = Date.now() + 10000;
     }
@@ -1653,6 +1709,8 @@ function watchPlayback(start) {
   };
 }
 module.exports = {
+  pickEncoder,
+  waitGameClosed,
   waitForDemoFrames,
   launchProblem,
   watchPlayback,

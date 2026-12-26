@@ -222,6 +222,7 @@ async function encode(o, frames, args, signal, log) {
     }
   }
   const ff = spawn(o.ffmpeg, args, { windowsHide: true, signal, stdio: ['pipe', 'ignore', 'pipe'] });
+  require('./export.cjs').calm(ff.pid);
   let error = '';
   ff.stderr.on('data', (b) => (error = (error + b).slice(-4096)));
   const exit = new Promise((resolve, reject) => {

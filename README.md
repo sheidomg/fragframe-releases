@@ -101,7 +101,7 @@ powershell -ExecutionPolicy Bypass -File Setup-Dev.ps1
 | `installer` | Установщик на C# |
 | `third_party` | Лицензии сторонних компонентов, исходник и правки модуля HLAE |
 | `tools` | Значок и данные exe |
-| `docs` | [Что нового](docs/RELEASE-1.6.1.md) по версиям |
+| `docs` | [Что нового](docs/RELEASE-1.6.2.md) по версиям |
 
 Серверной части (вход и ключи Pro) в репозитории нет.
 

@@ -130,7 +130,7 @@ if ((Test-Path -LiteralPath $updCfg) -and (Test-Path -LiteralPath (Join-Path $pr
     $u = Get-Content -LiteralPath $updCfg -Raw | ConvertFrom-Json
     if ($u.assets) {
         $assetUrl = ($u.assets -replace '\{version\}', $version) + "$name.exe"
-        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Номер версии виден в шапке окна. Анонимный отчёт об ошибках помогает быстрее их исправлять: ники, SteamID, пути и названия демок вырезаются, отключить можно в разделе «Справка». English: The version number is shown at the top of the window. Anonymous error reports help fix bugs faster: nicknames, SteamIDs, paths and demo names are removed, and you can turn them off on the Help page.'
+        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Временные файлы удаляются сразу после каждого клипа: 30 клипов больше не занимают около 100 ГБ, а остатки прошлых остановленных записей убираются сами. Готовые клипы сохраняются при остановке. Во время сборки видно, что происходит. Старые видеокарты NVIDIA реже переходят на медленное сжатие процессором. Если CS2 открыта, запись подождёт её закрытия. English: Temporary files are removed right after each clip: 30 clips no longer take about 100 GB, and leftovers of earlier stopped recordings are cleaned up. Finished clips are kept when you stop. The assembly stage now shows progress. Older NVIDIA cards fall back to slow CPU encoding less often. If CS2 is open, recording waits until you close it.'
         if ($LASTEXITCODE -ne 0) { throw 'Не удалось подписать манифест обновления' }
         Write-Host "   Обновление: загрузи $name.exe и latest.json в релиз v$version"
     }

@@ -49,12 +49,13 @@ function slices({clip,frames}, fps) {
     return {first,last,tick};
   });
 }
-async function publish(job, session, sources, signal, progress=()=>{}) {
+const calm=pid=>{try{if(pid)require('node:os').setPriority(pid,require('node:os').constants.priority.PRIORITY_BELOW_NORMAL);}catch{}};
+async function publish(job, session, sources, signal, progress=()=>{}, step=()=>{}) {
   const {folder,work,map}=session;
   const fps=job.fps;
   const opts={windowsHide:true,signal,maxBuffer:1024*1024};
   const run=async args=>{
-    try { await exec(job.ffmpeg,['-v','error','-nostdin','-y',...args],opts); }
+    try { const p=exec(job.ffmpeg,['-v','error','-nostdin','-y',...args],opts);calm(p.child?.pid);await p; }
     catch(e){throw Error(e.stderr || e.message);}
   };
   const ffprobe=path.join(path.dirname(job.ffmpeg),'ffprobe.exe');
@@ -82,10 +83,12 @@ async function publish(job, session, sources, signal, progress=()=>{}) {
     } finally { await fs.rm(tmp,{force:true}).catch(()=>{}); }
   }
   let n=0;
+  const total=sources.reduce((k,s)=>k+slices(s,fps).length,0);
   for (const src of sources) {
     const round=String(Number(src.clip.round)||0).padStart(2,'0');
     for (const {first,last,tick} of slices(src,fps)) {
       const title=String(++n).padStart(4,'0')+' - R'+round+(src.clip.full?'':tick==null?' - Clip':' - T'+tick);
+      step('Сборка видео '+n+' из '+total);
       await save(title,async tmp=>{
         if (!first && last===src.frames) return place(src.file,tmp);
         const duration=(last-first)/fps;
@@ -99,6 +102,7 @@ async function publish(job, session, sources, signal, progress=()=>{}) {
   }
   if (job.combine !== false && sources.length) {
     const incomplete=sources.length!==job.clips.length;
+    step('Общее видео');
     await save('0000 - '+map+(incomplete?' - Partial':' - Full'),async tmp=>{
       if (sources.length===1) return place(sources[0].file,tmp);
       const need=(await Promise.all(sources.map(s=>fs.stat(s.file)))).reduce((n,s)=>n+s.size,0);
@@ -123,14 +127,33 @@ async function publish(job, session, sources, signal, progress=()=>{}) {
         }
         const manifest=path.join(work,'concat.txt');
         await fs.writeFile(manifest,list.join('\n')+'\n');
-        await run(['-f','concat','-safe','1','-i',manifest,
-          ...(sources.every(s=>s.voices)?['-map','0','-metadata:s:a:0','handler_name=Игра / Game','-metadata:s:a:1','handler_name=Голоса / Voices']:[]),'-c','copy','-movflags','+faststart',tmp]);
+        // Многогигабайтный файл копируется минутами: показываем, что работа идёт
+        const watch=setInterval(async()=>{const st=await fs.stat(tmp).catch(()=>null);if(st)step('Общее видео '+Math.min(99,Math.floor(st.size/need*100))+'%',true);},2000);
+        try { await run(['-f','concat','-safe','1','-i',manifest,
+          ...(sources.every(s=>s.voices)?['-map','0','-metadata:s:a:0','handler_name=Игра / Game','-metadata:s:a:1','handler_name=Голоса / Voices']:[]),'-c','copy','-movflags','+faststart',tmp]); } finally { clearInterval(watch); }
         await verify(tmp,sources.reduce((sum,s)=>sum+s.frames,0),audio);
       } finally {for(const file of temp) await fs.rm(file,{force:true}).catch(()=>{});}
     });
     results.unshift(results.pop());
   }
   return results;
+}
+// Запись остановлена или прервана ошибкой: готовые, но ещё не выложенные клипы переносятся в папку результата целиком.
+async function rescue(session,sources,published,fps) {
+  if (!sources.length) return false;
+  const have=new Set(published.map(f=>path.basename(f).slice(0,4)));
+  let n=0;
+  for (const src of sources) {
+    const first=n+1;
+    n+=slices(src,fps).length;
+    let done=true;
+    for (let k=first;k<=n;k++) if (!have.has(String(k).padStart(4,'0'))) done=false;
+    if (done) continue;
+    const dst=path.join(session.folder,String(first).padStart(4,'0')+' - R'+String(Number(src.clip.round)||0).padStart(2,'0')+' - Clip.mp4');
+    await place(src.file,dst);
+    published.push(dst);
+  }
+  return true;
 }
 // Последний готовый ролик для предпросмотра цветокоррекции: <карта>/<дата id>/NNNN….mp4 и старая раскладка FragFrame_*/clip_NNN.
 function latestVideo(output) {
@@ -153,4 +176,4 @@ function latestVideo(output) {
   }
   return best;
 }
-module.exports={mapFolder,createSession,slices,publish,latestVideo};
+module.exports={calm,rescue,mapFolder,createSession,slices,publish,latestVideo};
