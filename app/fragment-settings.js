@@ -119,8 +119,8 @@ function render(st){
         grid(2,field('Цвет HUD',h('select',{value:d.povHudColor??8,onChange:e=>set('povHudColor',+e.target.value)},...[[0, "Цвет игрока (как в CS2)"], [1, "Белый"], [2, "Ярко-белый"], [3, "Светло-голубой"], [4, "Синий"], [5, "Фиолетовый"], [6, "Красный"], [7, "Оранжевый"], [8, "Жёлтый"], [9, "Зелёный"], [10, "Бирюзовый"]].map(([v,t])=>h('option',{key:v,value:v},t)))),
           field('Голоса в POV',h('select',{value:d.povVoice||'team',onChange:e=>set('povVoice',e.target.value)},h('option',{value:'team'},'Команда игрока'),h('option',{value:'all'},'Все'),h('option',{value:'enemy'},'Противники'),h('option',{value:'off'},'Выкл.')),h('span',{className:'ffsHint'},'нужна запись голосов'))),
         grid(2,...[['Радио и реплики гранат','povRadio'],['Урон за раунд','povRoundDamage'],['Награда за килл','povKillReward'],['Экран смерти','povDeathFeedback'],['Направление урона','povDamageDirection'],['Звон от флешки/HE','povDeafen'],['MVP-музыка','povMvpMusic'],['Подсказки подбора','povPickup'],['Круги звука на радаре','povSoundCircle'],['Подсветка игрока в топ-HUD','povHighlight'],['Меню закупки (из демки)','povBuymenu'],['Таблица счёта (из демки)','povScoreboard']].map(([t,k])=>h('div',{key:k},check(t,k))))):null),
-    fold('Скины (DemoTools2)',d.skins?'включены':'выключены',
-      check('Применять выбранные скины','skins'),h('div',{className:'help'},'Скины выбираются в окне DemoTools2 (клавиша Insert), когда момент открыт в CS2 кнопкой «Смотреть». Выбор сохраняется и применяется при записи. Экспорт доступен в Pro.')));
+    fold('Скины',d.skins?'включены':'выключены',
+      check('Применять выбранные скины','skins'),h('button',{onClick:()=>st.setState({skinEditor:'fragment'})},'Настроить скины')));
 
   const recordTab=()=>h(React.Fragment,null,
     section('Звук','Отвечает за запись звука игры и голосов игроков внутри фрагментов.',

@@ -15,11 +15,13 @@ test('Папка ограничена именем карты, даже для �
   assert.equal(mapFolder('../..'),'Unknown');
   assert.equal(mapFolder('de_ancient'),'de_ancient');
 });
-test('Два близких момента сохраняют свои границы, включая обрезку после смерти',()=>{
+test('Серия выходит целиком, старые задания без признака серии сохраняют отдельные интервалы',()=>{
   const [clip]=plan([{round:2,tick:640},{round:2,tick:672}],{pre:1,post:1,merge:true,trackEvents:true});
   assert.deepEqual(clip.eventWindows,[[576,704],[608,736]]);
-  assert.deepEqual(slices({clip,frames:105},60),[{tick:640,first:0,last:105},{tick:672,first:30,last:105}]);
-  assert.throws(()=>slices({clip,frames:90},60),/событие/);
+  assert.deepEqual(slices({clip,frames:105},60),[{tick:640,first:0,last:105}]);
+  const legacy={...clip,continuous:undefined};
+  assert.deepEqual(slices({clip:legacy,frames:105},60),[{tick:640,first:0,last:105},{tick:672,first:30,last:105}]);
+  assert.throws(()=>slices({clip:legacy,frames:90},60),/событие/);
   assert.deepEqual(slices({clip:{},frames:45},60),[{first:0,last:45}]);
 });
 test('FFmpeg собирает один общий ролик и отдельные события, включая фрагмент без звука',async t=>{
@@ -48,5 +50,9 @@ test('FFmpeg собирает один общий ролик и отдельны
   const separate=await publish({...job,combine:false},await createSession(job),[sources[1]]);
   assert.equal(separate.length,1);
   assert.equal((await fs.stat(separate[0])).size,(await fs.stat(sources[1].file)).size);
+  const series={...sources[0],clip:{...sources[0].clip,continuous:true}};
+  const grouped=await publish({...job,combine:false},await createSession(job),[series]);
+  assert.equal(grouped.length,1);
+  assert.deepEqual(await fs.readFile(grouped[0]),await fs.readFile(series.file));
   await assert.rejects(publish(job,await createSession(job),sources,AbortSignal.abort()),{name:'AbortError'});
 });

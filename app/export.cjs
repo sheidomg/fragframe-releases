@@ -34,6 +34,11 @@ async function createSession(job) {
 function slices({clip,frames}, fps) {
   const ticks = clip.eventTicks;
   if (!ticks?.length) return [{first:0,last:frames}];
+  if (clip.continuous) {
+    if (ticks.some(t => t < clip.start || (t-clip.start)*fps/64 >= frames))
+      throw Error('Запись не содержит все убийства серии');
+    return [{first:0,last:frames,tick:ticks[0]}];
+  }
   const before = ticks[0]-clip.start;
   const after = ticks.at(-1)-clip.start;
   return ticks.map((tick,i) => {

@@ -6,6 +6,10 @@ try{const base=path.join(__dirname,'vendor','parser');const native=fs.readdirSyn
   try{const ev=p.parseEvents(file,['round_start','round_freeze_end','round_end','grenade_thrown','smokegrenade_detonate','smokegrenade_expired','flashbang_detonate','hegrenade_detonate','inferno_startburn','inferno_expire','decoy_started','bomb_planted','bomb_defused','bomb_exploded'],['X','Y','team_num'],['total_rounds_played']);
     const hurt=p.parseEvent(file,'player_hurt',['team_num'],[]).filter(h=>h.weapon==='hegrenade'||h.weapon==='inferno');
     result.roundList=an.rounds(ev,result.maxTick);
+    if (result.roundList.length) {
+      events=require('./model.cjs').matchDeaths(events,result.roundList);
+      Object.assign(result,normalize(header,events,info));
+    }
     result.utility=an.utility(ev,hurt,result.roundList);
     const fl=result.utility.filter(u=>u.type==='flash');
     if(fl.length){const before=p.parseTicks(file,['flash_duration','team_num'],fl.map(f=>f.tick-1)),after=p.parseTicks(file,['flash_duration','team_num'],fl.map(f=>f.tick+2));an.flashVictims(fl,before,after);}

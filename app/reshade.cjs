@@ -189,7 +189,7 @@ function sessions(options) {
       key = preset ? presetIni(o) : '';
     const radar = require('./radar.cjs').commands(o).join('|');
     const prev = out.at(-1);
-    if (!prev || prev.radar !== radar || (key && prev.key && prev.key !== key)) out.push({ first: i, end: i + 1, key, preset, radar });
+    if (!prev || !!options[i-1].skins !== !!o.skins || prev.radar !== radar || (key && prev.key && prev.key !== key)) out.push({ first: i, end: i + 1, key, preset, radar });
     else {
       prev.end = i + 1;
       if (key && !prev.key) Object.assign(prev, { key, preset });

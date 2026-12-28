@@ -36,7 +36,7 @@ const wantsPov = (o) => o.povHud && hudModeOf(o) === 'demo';
 function clipOptions(j, c) {
   const x = { ...j, player: c.pov || j.player };
   Object.assign(x, pickFragment(c.overrides));
-  if (c.stream === true) x.stream = true;
+  if (c.stream === true || (c.continuous && c.end - c.start >= 20 * 64)) x.stream = true;
   validateCapture(x);
   return x;
 }
@@ -883,11 +883,11 @@ async function run(j, report, signal) {
           })
         ) {
           try {
-            const cmd = demotools.loadCommand(demotools.install());
+            const cmd = demotools.loadCommand(require('./skin-loadout.cjs').prepare(firstOptions));
             log('DemoTools2 ' + demotools.VERSION + ' (скины/камера гранат) — ' + cmd);
             send(cmd);
             await waitForSkins(lines, wait);
-            log('DemoTools2 подтвердил готовность меню Insert', 'skins.ready');
+            log('DemoTools2 готов к записи', 'skins.ready');
           } catch (e) {
             log('DemoTools2 недоступен (скины и камера гранат выключены): ' + e.message);
             j.dt2Failed = true;
@@ -1566,9 +1566,9 @@ async function preview(j, log = () => {}) {
     lockDemo(send, j);
     if (j.skins) {
       try {
-        send(demotools.loadCommand(demotools.install()));
+        send(demotools.loadCommand(require('./skin-loadout.cjs').prepare(j)));
         await waitForSkins(lines, delay);
-        log('DemoTools2 загружен: окно скинов — клавиша Insert');
+        log('DemoTools2 готов к просмотру');
       } catch (e) {
         throw Error('Скины недоступны: ' + e.message);
       }
@@ -1681,14 +1681,11 @@ async function waitForDemoFrames(send,status,wait) {
 }
 async function waitForSkins(lines, wait) {
   for (let n = 0; n < 200; n++) {
-    if (
-      lines.some((l) => l.includes('[DemoTools2] menu window ready')) &&
-      lines.some((l) => l.includes('[DemoTools2] ready - play a demo'))
-    )
-      return;
+    // The in-app loadout works even if the optional Insert menu is unavailable.
+    if (lines.some((l) => l.includes('[DemoTools2] ready - play a demo'))) return;
     await wait(150);
   }
-  throw Error('DemoTools2 не подтвердил готовность окна скинов');
+  throw Error('DemoTools2 не подтвердил готовность');
 }
 // A slow render can be healthy for hours. Limit time without progress instead.
 function watchPlayback(start) {
@@ -1712,6 +1709,7 @@ module.exports = {
   pickEncoder,
   waitGameClosed,
   waitForDemoFrames,
+  waitForSkins,
   launchProblem,
   watchPlayback,
   gameWindow,

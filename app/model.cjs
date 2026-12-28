@@ -1,5 +1,21 @@
 'use strict';
 const n = (x) => (Number.isFinite(Number(x)) && x !== null && x !== '' ? Number(x) : null);
+// The game increments total_rounds_played at round_end. The next round
+// actually starts later. Only discard warmup when round one is known.
+function matchDeaths(raw, rounds) {
+  if (!rounds?.length) return raw;
+  const first = rounds[0];
+  const out = [];
+  for (const e of raw) {
+    const tick = n(e.tick);
+    if (tick !== null && first.n === 1 && tick < first.start) continue;
+    const r = rounds.findLast(x => x.start <= tick);
+    if (r && tick > r.end && n(e.total_rounds_played) === r.n)
+      out.push({ ...e, total_rounds_played:r.n-1 });
+    else out.push(e);
+  }
+  return out;
+}
 function normalize(header, raw, info = []) {
   const players = new Map();
   const player = (id, name) => {
@@ -66,21 +82,39 @@ function plan(events, opts = {}) {
     pre = Math.max(0, Math.min(30, Number(opts.pre ?? 4))),
     post = Math.max(1, Math.min(30, Number(opts.post ?? 3)));
   const out = [];
+  const counts = new Map();
+  const group = e => e.round + ':' + e.attacker;
+  for (const e of events) if (e.tick >= 128) counts.set(group(e), (counts.get(group(e)) || 0) + 1);
+  const previous = new Map();
   for (const e of [...events].sort((a, b) => a.tick - b.tick)) {
     const round = opts.roundList?.find((r) => r.n === e.round && r.start <= e.tick);
     const start = Math.max(128, round?.start || 0, Math.floor(e.tick - pre * rate));
     let end = Math.ceil(e.tick + post * rate);
     if (opts.maxTick > e.tick) end = Math.min(end, opts.maxTick);
+    const next = opts.roundList?.find(r => r.start > e.tick);
+    if (next) end = Math.min(end, next.start);
     if (start > e.tick || end <= e.tick) continue;
-    const last = out.at(-1);
-    if (opts.merge && last && last.round === e.round && start <= last.end) {
-      last.end = Math.max(last.end, end);
-      last.kills++;
+    const key = group(e);
+    const last = previous.get(key);
+    const series = opts.merge && opts.killSeries !== false;
+    const join = last && (series
+      ? counts.get(key) >= 3 || e.tick - last.tick <= 6 * rate
+      : start <= last.clip.end);
+    if (opts.merge && join) {
+      const { clip } = last;
+      clip.end = Math.max(clip.end, end);
+      clip.kills++;
+      if (series && opts.trackEvents) clip.continuous = true;
+      last.tick = e.tick;
       if (opts.trackEvents) {
-        last.eventTicks.push(e.tick);
-        last.eventWindows.push([start,end]);
+        clip.eventTicks.push(e.tick);
+        clip.eventWindows.push([start,end]);
       }
-    } else out.push({ start, end, round: e.round, kills: 1, ...(opts.trackEvents ? { eventTicks: [e.tick], eventWindows: [[start,end]] } : {}) });
+    } else {
+      const clip = { start, end, round: e.round, kills: 1, ...(opts.trackEvents ? { eventTicks: [e.tick], eventWindows: [[start,end]] } : {}) };
+      previous.set(key, { tick: e.tick, clip });
+      out.push(clip);
+    }
   }
   return out;
 }
@@ -134,4 +168,4 @@ function fullRounds(d, player, { lead = 5, rounds = null } = {}) {
   });
   return out;
 }
-module.exports = { normalize, plan, clipWindow, fullRounds };
+module.exports = { normalize, plan, clipWindow, fullRounds, matchDeaths };

@@ -45,6 +45,17 @@ console.log('normalize / plan PASS');
 
 const test = require('node:test'),
   { clipWindow } = require('./model.cjs');
+test('Разминка не создаёт серию, убийство между раундами относится к закончившемуся раунду', () => {
+  const { matchDeaths } = require('./model.cjs');
+  const rounds = [{n:1,start:1024,end:4000},{n:2,start:4400,end:7000}];
+  const raw = [66,310,2500,4030,5000].map(tick=>({tick,total_rounds_played:Number(tick>4000)}));
+  const filtered = matchDeaths(raw,rounds);
+  assert.deepEqual(filtered.map(e=>[e.tick,e.total_rounds_played]),[[2500,0],[4030,0],[5000,1]]);
+  assert.deepEqual(matchDeaths(raw,rounds.slice(1)),raw);
+  assert.equal(matchDeaths(raw,[]),raw);
+  const events = [66,2500,4030].map(tick=>({tick,round:1,attacker:player}));
+  assert.equal(plan(events,{merge:true,trackEvents:true}).length,2);
+});
 test('Смерть игрока и POV врага включают кадры после события', () => {
   const [clip] = plan([demo.events[0]], { trackEvents: true, pre: 2, post: 2, roundList: [{ n: 1, start: 6320 }] });
   assert.equal(clip.start, 6320);
@@ -59,4 +70,33 @@ test('Объединённый момент сохраняет все тики �
   assert.deepEqual(clip.eventTicks, [6400, 6500]);
   assert.throws(() => clipWindow(clip, demo, victim), /погиб/);
   assert.equal(clipWindow(clip, demo, player).end, 6692);
+});
+
+test('Серии одного игрока сохраняются непрерывно и при экспорте', () => {
+  const { slices } = require('./export.cjs');
+  const options = { merge:true, trackEvents:true, pre:1, post:1 };
+  const kill = (tick, round=1, attacker=player) => ({ tick, round, attacker });
+  const pair = [kill(1000),kill(1384)];
+  const [bounded] = plan(pair, {...options,roundList:[{n:1,start:800},{n:2,start:1410}]});
+  assert.equal(bounded.end,1410);
+  assert.deepEqual(bounded.eventTicks,[1000,1384]);
+  assert.equal(plan(pair, options).length, 1);
+  assert.equal(plan([kill(1000),kill(1385)], options).length, 2);
+  assert.equal(plan([kill(1000),kill(1385)], {...options,pre:5,post:5}).length, 2);
+  assert.equal(plan([kill(1000),kill(1001,2)], options).length, 2);
+  assert.equal(plan([kill(1000),kill(1001,1,victim)], options).length, 2);
+  for (const n of [3,4,5]) {
+    const events = Array.from({length:n}, (_,i)=>kill(1000+i*1200));
+    const clips = plan(events, options);
+    assert.equal(clips.length,1);
+    const [clip] = clips;
+    assert.equal(clip.start,936);
+    assert.equal(clip.end,events.at(-1).tick+64);
+    assert.equal(clip.kills,n);
+    assert.deepEqual(clip.eventTicks,events.map(e=>e.tick));
+    const frames = clip.end-clip.start;
+    assert.deepEqual(slices({clip,frames},64),[{first:0,last:frames,tick:1000}]);
+    assert.throws(()=>slices({clip,frames:frames-70},64),/серии/);
+    assert.equal(plan(events,{...options,merge:false}).length,n);
+  }
 });

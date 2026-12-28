@@ -1,0 +1,56 @@
+.skEntry,.skRow,.skTeams label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.skEntry{justify-content:space-between}
+.skEntry button{font-size:12px;padding:6px 10px}
+dialog.skDialog{
+  width:min(820px,94vw);max-width:94vw;height:min(760px,92vh);max-height:92vh;
+  padding:0;border:1px solid #fff9;border-radius:22px;color:var(--text);background:var(--panel2);
+  box-shadow:0 24px 80px #10274355;overflow:hidden;font-size:14px
+}
+.skDialog[open]{display:flex;flex-direction:column}
+.skDialog::backdrop{background:#10274370;backdrop-filter:blur(8px)}
+.skDialog .skRow{padding:12px 20px;flex:none}
+.skDialog .skHead,.skDialog .skFilter{border-bottom:1px solid var(--line)}
+.skDialog h2{margin:0 auto 0 0;font-size:19px;letter-spacing:-.4px;color:var(--text)}
+.skDialog h3{margin:22px 0 12px;font-size:15px;color:var(--text)}
+.skDialog small{font-size:12px;color:var(--sub)}
+.skDialog .skHead :is(input,select){max-width:220px;min-width:100px;width:auto;flex:1}
+.skDialog .skPlayers{padding-bottom:4px;max-height:104px;overflow:auto}
+.skPlayers button,.skTeams button{padding:6px 11px;font-size:13px;max-width:190px;overflow:hidden;text-overflow:ellipsis}
+.skDialog .skRow button[aria-pressed=true]{color:white;background:var(--focus);border-color:var(--focus)}
+.skTeams label{font-size:12px;color:var(--sub);cursor:pointer}
+.skTeams input[type=checkbox]{margin:0 0 0 8px;accent-color:var(--focus)}
+.skDialog .skFilter input{flex:1;min-width:130px}
+.skBody{flex:1;min-height:0;overflow:auto;padding:16px 20px 24px;overscroll-behavior:contain}
+.skGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.skDialog button.skCard,.skDialog button.skAdd{
+  position:relative;display:flex;flex-direction:column;justify-content:center;align-items:center;
+  text-align:center;gap:4px;width:100%;height:auto;min-height:155px;padding:10px 12px 14px;
+  background:linear-gradient(155deg,#fff,#eaf0f9);border-radius:15px;border:1px solid #d6dfec;
+  color:var(--text);box-shadow:0 2px 6px #30445e08;white-space:normal
+}
+.skDialog button.skAdd{border:1px dashed #9cabbe;background:transparent;color:var(--focus)}
+.skDialog .skGrid button:hover,.skDialog button.skCard[aria-pressed=true]{background:var(--tint);border-color:var(--focus);box-shadow:inset 0 0 0 1px var(--focus)}
+.skDialog button:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.skCard strong,.skCard small{max-width:100%;overflow-wrap:anywhere;line-height:1.35}
+.skCard strong{font-size:14px;font-weight:650}
+.skCard small{font-weight:450}
+.skCard::after{content:'';position:absolute;bottom:0;height:3px;width:55%;border-radius:2px;background:var(--rarity,transparent)}
+.skCard.common{--rarity:#95a5b9}.skCard.uncommon{--rarity:#5e98d9}.skCard.rare{--rarity:#4765ee}
+.skCard.mythical{--rarity:#8847ff}.skCard.legendary{--rarity:#ce3be3}.skCard.ancient{--rarity:#ed4b54}
+.skArt{width:100%;height:104px;display:grid;place-items:center;overflow:hidden}
+.skArt canvas{width:100%;height:100%;min-height:0;object-fit:contain;filter:drop-shadow(0 6px 5px #13294924)}
+.skArt span{font-size:28px;color:var(--sub)}
+.skDialog .skFoot{justify-content:flex-end;border-top:1px solid var(--line);background:#fff}
+.skFoot small{margin-right:auto}
+.skDialog p{margin:15px 20px;color:var(--sub)}
+.skDialog p[role=alert]{color:#a1272b}
+.skDetail{text-align:center}
+.skDetail .skArt{height:clamp(110px,32vh,300px)}
+.skFields{display:flex;justify-content:center;gap:16px;flex-wrap:wrap}
+.skFields label{text-align:left;color:var(--sub);font-size:13px}
+.skFields input{display:block;width:145px;margin-top:6px}
+.skDetail input[type=range]{width:75%;margin:24px auto;accent-color:var(--focus)}
+@media(max-width:620px){
+  .skGrid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .skDialog .skRow{padding:8px 12px}.skBody{padding:12px}
+}

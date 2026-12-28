@@ -103,8 +103,15 @@ function vpkRead(dirFile,want){const b=fs.readFileSync(dirFile);let o=0;const u3
 // Только оглавление: сами карты весят сотни мегабайт
 function vpkTree(file){const fd=fs.openSync(file,'r');try{const h=Buffer.alloc(12);fs.readSync(fd,h,0,12,0);if(h.readUInt32LE(0)!==0x55aa1234)throw Error('Это не VPK');const b=Buffer.alloc(Math.min(fs.fstatSync(fd).size,28+h.readUInt32LE(8)));fs.readSync(fd,b,0,b.length,0);return b;}finally{fs.closeSync(fd);}}
 // Имена файлов архива, начинающиеся с prefix
-function vpkList(dirFile,prefix){const b=vpkTree(dirFile);let o=4;const ver=b.readUInt32LE(o),tree=b.readUInt32LE(o+4);o=ver===2?28:12;const end=o+tree,out=[];const str=()=>{const e=b.indexOf(0,o),r=b.toString('utf8',o,e);o=e+1;return r;};
-  while(o<end){const ext=str();if(!ext)break;for(;;){const p=str();if(!p)break;const hit=(p+'/').startsWith(prefix);for(;;){const n=str();if(!n)break;o+=18+b.readUInt16LE(o+4);if(hit)out.push(p+'/'+n+'.'+ext);}}}
+function vpkList(dirFile,prefix,index){const b=vpkTree(dirFile);let o=4;const ver=b.readUInt32LE(o),tree=b.readUInt32LE(o+4);o=ver===2?28:12;const end=o+tree,out=[];const str=()=>{const e=b.indexOf(0,o);if(e<0)throw Error('Повреждено оглавление VPK');const r=b.toString('utf8',o,e);o=e+1;return r;};
+  while(o<end){const ext=str();if(!ext)break;for(;;){const p=str();if(!p)break;const hit=(p+'/').startsWith(prefix);for(;;){const n=str();if(!n)break;
+    if(hit){
+      const name=p+'/'+n+'.'+ext;
+      out.push(name);
+      if(index)index.set(name,{archive:b.readUInt16LE(o+6),offset:b.readUInt32LE(o+8),size:b.readUInt32LE(o+12),preload:b.readUInt16LE(o+4)});
+    }
+    o+=18+b.readUInt16LE(o+4);
+  }}}
   return out;}
 const gamePak=game=>{const r=game?path.resolve(game,'..','..','..','..','game','csgo','pak01_dir.vpk'):'';return r&&fs.existsSync(r)?r:'';};
 function gameInsg(game){const r=gamePak(game);if(!r)return null;
