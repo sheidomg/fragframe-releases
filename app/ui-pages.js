@@ -461,7 +461,7 @@
         );
       return h(
         'span',
-        { className: 'updWrap' + (compact ? ' compact' : '') },
+        { className: 'updWrap' + (compact ? ' compact' : ''), 'aria-live':'polite' },
         el,
         !compact && err ? h('small', { className: 'updErr' }, err) : null,
       );

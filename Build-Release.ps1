@@ -130,7 +130,7 @@ if ((Test-Path -LiteralPath $updCfg) -and (Test-Path -LiteralPath (Join-Path $pr
     $u = Get-Content -LiteralPath $updCfg -Raw | ConvertFrom-Json
     if ($u.assets) {
         $assetUrl = ($u.assets -replace '\{version\}', $version) + "$name.exe"
-        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Три и больше убийств за раунд или два с интервалом до 6 секунд теперь можно записать одним клипом. В генераторе открой «Настроить скины», выбери игрока, нож, перчатки, агента и оружие. Есть пресеты и отдельные наборы для T и CT. Экспорт со скинами доступен в Pro. English: Record three or more kills in a round or two kills up to 6 seconds apart as one clip. Customize knives, gloves, agents and weapons per player in the video generator. Save presets and separate T and CT loadouts. Skin export requires Pro.'
+        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Выбери убийство и нажми «Клип глазами жертвы». В «Моментах» видны киллы по раундам. Включи «Растянуть до 16:9», чтобы получить 1920×1080 из 1280×960. После вылета FragFrame восстанавливает проект и черновики. Разбор демок теперь работает в отдельном процессе. English: Select a kill and create a victim POV clip. See kill counts per round. Enable Stretch to 16:9 for 1280×960 to 1920×1080 export. FragFrame now restores projects and drafts after a crash. Demo parsing runs in a separate process.'
         if ($LASTEXITCODE -ne 0) { throw 'Не удалось подписать манифест обновления' }
         Write-Host "   Обновление: загрузи $name.exe и latest.json в релиз v$version"
     }

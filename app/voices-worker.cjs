@@ -1,9 +1,8 @@
 'use strict';
-// Поток для voices.cjs: команды игроков на начало каждого клипа и сборка дорожек.
-const { parentPort, workerData } = require('node:worker_threads');
+// Команды игроков на начало каждого клипа и сборка дорожек.
 const fs = require('node:fs'),
   path = require('node:path');
-try {
+module.exports = function voices(workerData) {
   const base = path.join(__dirname, 'vendor', 'parser'),
     native = fs.readdirSync(base).find((x) => x.endsWith('.node'));
   if (!native) throw Error('Модуль анализа не установлен');
@@ -17,7 +16,5 @@ try {
       now = (teams[c.start] ||= {});
     for (const id in last) if (![2, 3].includes(now[id])) now[id] = last[id];
   }
-  parentPort.postMessage({ result: require('./voices.cjs').build({ ...workerData, teams }) });
-} catch (e) {
-  parentPort.postMessage({ error: String(e.message || e) });
-}
+  return require('./voices.cjs').build({ ...workerData, teams });
+};

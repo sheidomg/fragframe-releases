@@ -1,7 +1,6 @@
 // Голоса игроков прямо из демки: отдельная дорожка, совпадающая с клипом по длине.
 // В игре при этом голоса выключены, поэтому в основной дорожке остаётся только звук матча.
-const { Worker } = require('node:worker_threads'),
-  { spawnSync } = require('node:child_process'),
+const { spawnSync } = require('node:child_process'),
   fs = require('node:fs'),
   path = require('node:path'),
   D = require('./demofile.cjs');
@@ -190,21 +189,6 @@ function build({ demo, clips, ffmpeg, dir, teams }) {
   };
 }
 function prepare(data, signal) {
-  return new Promise((resolve, reject) => {
-    const w = new Worker(path.join(__dirname, 'voices-worker.cjs'), { workerData: data });
-    const stop = () => {
-      w.terminate();
-      reject(Error('Остановлено пользователем'));
-    };
-    signal?.addEventListener('abort', stop, { once: true });
-    const end = (fn, x) => {
-      signal?.removeEventListener('abort', stop);
-      fn(x);
-      w.terminate();
-    };
-    w.once('message', (m) => (m.error ? end(reject, Error(m.error)) : end(resolve, m.result)));
-    w.once('error', (e) => end(reject, e));
-    w.once('exit', () => end(reject, Error('Чтение голосов прервано')));
-  });
+  return require('./parser-process.cjs').run('voices', data, { signal, timeout:0 });
 }
 module.exports = { samples, ogg, place, loudness, wav, wanted, build, prepare };

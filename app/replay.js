@@ -66,8 +66,14 @@ function list(app){
   const switchView=k=>app.setState({anView:k,focus:null,selectedTick:null,replayOn:false});
   const vi=VIEWS.findIndex(v=>v[0]===view),go=dir=>switchView(VIEWS[(vi+dir+VIEWS.length)%VIEWS.length][0]);
   const focus=x=>app.setState({focus:{tick:view==='utility'?x.throwTick:x.tick,round:roundOf(d,x.tick)?.n??x.round,kind:view,key:eventKey(x,view)},selectedTick:view==='kills'?x.tick:null});
+  const totals=new Map();
+  if(view==='kills') for(const e of items){
+    const label=roundLabel(d,e);
+    totals.set(label,(totals.get(label)||0)+1);
+  }
   let last=null,rows=[];
-  for(const x of items){const r=roundLabel(d,x);if(r!==last){last=r;rows.push(h('div',{key:'r'+r,className:'round'},r));}
+  for(const x of items){const r=roundLabel(d,x);if(r!==last){last=r;rows.push(h('div',{key:'r'+r,className:'round'},r,
+    totals.has(r)&&h('span',{className:'roundKills'+(totals.get(r)>=3?' multi':'')},totals.get(r)+'K')));}
     rows.push((view==='utility'?utilRow:killRow)(app,d,x,x===selected,()=>focus(x)));}
   const stats=view==='utility'?Object.entries(items.reduce((a,u)=>(a[u.type]=(a[u.type]||0)+1,a),{})).map(([k,v])=>GNAME[k]+' '+v).join(' · '):view==='kills'?'HS '+items.filter(e=>e.hs).length+' · через дым '+items.filter(e=>e.smoke).length+' · прострелы '+items.filter(e=>e.wallbang).length:'';
   return h('div',{className:'panel anPanel'},

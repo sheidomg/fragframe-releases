@@ -1,7 +1,7 @@
 'use strict';
 // Нативный парсер демок (Rust/rayon) по умолчанию занимает все ядра и подвешивает ПК при импорте: ограничиваем пул (задаётся до первого парсинга).
 if(!process.env.RAYON_NUM_THREADS)process.env.RAYON_NUM_THREADS=String(Math.max(2,Math.min(4,Math.floor(require('node:os').cpus().length/4))));
-const {app,BrowserWindow,ipcMain,dialog,shell,session}=require('electron');const path=require('node:path'),fs=require('node:fs'),os=require('node:os');const {Worker}=require('node:worker_threads');const {run,validate,preview}=require('./record.cjs');const {plan,clipWindow,fullRounds}=require('./model.cjs');const cap=require('./capture.cjs');
+const {app,BrowserWindow,ipcMain,dialog,shell,session}=require('electron');const path=require('node:path'),fs=require('node:fs'),os=require('node:os');const parserProcess=require('./parser-process.cjs');const {run,validate,preview}=require('./record.cjs');const {plan,clipWindow,fullRounds}=require('./model.cjs');const cap=require('./capture.cjs');
 const overlay=require('./overlay.cjs');
 const disk=require('./store.cjs');
 const faceit=require('./faceit.cjs');
@@ -52,7 +52,8 @@ const stamp=st.size+':'+st.mtimeMs;if(demos.has(file)&&demoStamp.get(file)===sta
 const key=file+'|'+stamp;if(!parsing.has(key))parsing.set(key,analyse(file).then(d=>{for(const k of replays.keys())if(k.startsWith(file+'#'))replays.delete(k);demos.set(file,d);demoStamp.set(file,stamp);return d;}).finally(()=>parsing.delete(key)));
 return parsing.get(key);}
 const demoStamp=new Map(),parsing=new Map(),replays=new Map();
-function analyse(file){return new Promise((resolve,reject)=>{let w=new Worker(path.join(__dirname,'parser.cjs'),{workerData:file});let timer=setTimeout(()=>{w.terminate();reject(Error('Анализ не завершился за 5 минут'));},300000);w.once('message',m=>{clearTimeout(timer);w.terminate();m.error?reject(Error(m.error)):resolve(m.result)});w.once('error',e=>{clearTimeout(timer);reject(e)});w.once('exit',c=>{clearTimeout(timer);reject(Error('Парсер завершился с кодом '+c));});});}
+const workspace = require('./workspace.cjs').create(profile);
+const analyse = file => parserProcess.run('demo',file);
 // Идущая запись не затрагивается: у неё ещё нет итога
 function sweepLeftovers(){if(!settings.output)return;require('./leftovers.cjs').sweep(settings.output).then(n=>{if(n>0)boot('Leftover captures removed: '+(n/2**30).toFixed(2)+' GB');}).catch(e=>boot('Leftovers: '+e.message));}
 async function startQueue(){if(controller)return;controller=new AbortController();let signal=controller.signal;try{fs.writeFileSync(recLock(),String(process.pid));}catch{}try{// Очередь читается заново перед каждым заданием: удалённые не записываются, добавленные во время записи — записываются.
@@ -87,6 +88,16 @@ app.on('second-instance',(e,argv,cwd,data)=>{if(data&&typeof data.exe==='string'
   win.setAppDetails({appId:'FragFrame.Desktop',appIconPath:fs.existsSync(ico)?ico:process.execPath,appIconIndex:0,
     relaunchCommand:'"'+process.execPath+'"',relaunchDisplayName:'FragFrame'});
 }
+safe('workspace:save',input=>workspace.save(input,demoStamp,settings));
+safe('workspace:open',manual=>workspace.open(parse,settings,manual===true));
+safe('workspace:ready',rev=>workspace.ready(rev));
+win.on('closed',()=>{try{workspace.close();}catch(e){boot('Session close: '+e.message);}});
+let lastReload=0;
+win.webContents.on('render-process-gone',(_e,d)=>{
+  if (d.reason==='clean-exit' || Date.now()-lastReload<30000) return;
+  lastReload=Date.now();
+  setTimeout(()=>{if(!win.isDestroyed())win.webContents.reload();},300);
+});
 win.once('ready-to-show',()=>{if(process.env.FRAGFRAME_HEADLESS!=='1'&&!win.isDestroyed())win.show();});
 win.webContents.setWindowOpenHandler(()=>({action:'deny'}));win.webContents.on('will-navigate',e=>e.preventDefault());win.webContents.on('render-process-gone',(_e,d)=>{boot('render-process-gone '+d.reason);if(d.reason!=='clean-exit')sendError('ui','render-process-gone',Error('App window crashed: '+d.reason+' ('+d.exitCode+')'));});session.defaultSession.setPermissionRequestHandler((_w,_p,cb)=>cb(false));win.on('close',e=>{if(controller){e.preventDefault();dialog.showMessageBox(win,{type:'warning',message:T('Сначала останови текущую запись.'),buttons:['OK']});}});win.loadFile(path.join(__dirname,'index.html')).then(()=>{boot('Window loaded');setTimeout(()=>{void tel().send('app.start');void tel().flush();},3000);setTimeout(sweepLeftovers,4000);app.getGPUInfo('basic').then(g=>{const x=(g.gpuDevice||[]).find(d=>d.active)||g.gpuDevice?.[0];if(x)gpuName='GPU '+(({4318:'NVIDIA',4098:'AMD',32902:'Intel'})[x.vendorId]||x.vendorId)+' '+Number(x.deviceId).toString(16)+(x.driverVersion?' driver '+x.driverVersion:'');}).catch(()=>{});setTimeout(()=>upd().check(updEmit).catch(()=>{}),5000);setInterval(()=>upd().check(updEmit).catch(()=>{}),6*3600e3);win.webContents.setZoomFactor((settings?.uiScale||100)/100);if(process.env.FRAGFRAME_HEADLESS==='1'){win.setSkipTaskbar(true);win.setOpacity(0);win.setPosition(-20000,-20000);win.showInactive();}}).catch(e=>boot(e.stack));
  safe('settings:get',()=>settings);safe('settings:save',s=>{let keys=Object.keys(defaults());let next={...settings};for(const k of keys)if(k in s&&typeof s[k]===typeof settings[k])next[k]=k==='fragmentPresets'?cap.sanitizePresets(s[k]):s[k];if(![80,90,100,110,125,150].includes(next.uiScale))throw Error('Масштаб: 80–150%');if(!['ru','en'].includes(next.language))throw Error('Неизвестный язык');if(!['white','orange','blue'].includes(next.accent))throw Error('Неизвестный цвет акцента');if(!Number.isInteger(next.glass)||next.glass<0||next.glass>100)throw Error('Стеклянный фон: 0–100%');disk.writeAtomic(cfg(),JSON.stringify(next,null,2));settings=next;win?.webContents.setZoomFactor(settings.uiScale/100);return settings;});safe('settings:discover',()=>{let d=defaults();return {...settings,...Object.fromEntries(['game','hlae','ffmpeg'].map(k=>[k,d[k]||settings[k]]))}});safe('choose',async kind=>{let options=kind==='output'?{properties:['openDirectory','createDirectory']}:{properties:kind==='demo'?['openFile','multiSelections']:['openFile'],filters:[{name:T(kind==='demo'?'Демки CS2':'Приложение'),extensions:kind==='demo'?['dem','zst','gz','bz2']:['exe']}]};let r=await dialog.showOpenDialog(win,options);return r.canceled?[]:r.filePaths;});safe('preset:import',async()=>{const r=await dialog.showOpenDialog(win,{properties:['openFile'],filters:[{name:'JSON preset',extensions:['json']}]});if(r.canceled)return settings;const file=r.filePaths[0];if(fs.statSync(file).size>5*1024*1024)throw Error('Пресет слишком большой');return {...settings,...cap.importPreset(JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')))};});safe('fragments:validate',options=>{const x={...settings};for(const k of cap.keys)if(options&&typeof options[k]===typeof settings[k])x[k]=options[k];cap.validateCapture(x);return true;});
@@ -106,9 +117,8 @@ safe('demo:replay',async({file,round})=>{const d=demos.get(file);if(!d)throw Err
   const r=(d.roundList||[]).find(x=>x.n===round);if(!r)throw Error('Раунд '+round+' не найден в демке');
   const key=file+'#'+round;if(replays.has(key))return replays.get(key);
   const end=Math.min(r.end+64*5,d.maxTick||r.end+64*5),start=Math.max(0,r.freeze-64*2);
-  const result=await new Promise((resolve,reject)=>{const w=new Worker(path.join(__dirname,'replay-worker.cjs'),{workerData:{file,start,end,step:4}});
-    const timer=setTimeout(()=>{w.terminate();reject(Error('Чтение раунда не завершилось за 2 минуты'))},120000);
-    w.once('message',m=>{clearTimeout(timer);w.terminate();m.error?reject(Error(m.error)):resolve(m.result)});w.once('error',e=>{clearTimeout(timer);reject(e)});w.once('exit',c=>{clearTimeout(timer);reject(Error('Чтение раунда прервано, код '+c));});});
+  const result=await parserProcess.run('replay',{file,start,end,step:4},
+    {timeout:120000,timeoutMessage:'Чтение раунда не завершилось за 2 минуты'});
   if(replays.size>=12)replays.delete(replays.keys().next().value);replays.set(key,result);return result;});
 let fstore=null;const fs_=()=>fstore||(fstore=faceit.store(app.getPath('userData'),require('electron').safeStorage));
 const matches=require('./matches.cjs');
@@ -246,11 +256,7 @@ safe('demo:parse',parse);for(const x of ['workshop','olddemo'])require('./worksh
 safe('demo:planPicks',({file,picks,type,pov,options})=>{const d=demos.get(file);if(!d)throw Error('Демка не импортирована');
   if(!Array.isArray(picks)||!picks.length||picks.length>2000)throw Error('Нет выбранных моментов');if(!['kill','death'].includes(type)||!['player','enemy'].includes(pov))throw Error('Некорректный фильтр');
   if(!Number.isFinite(options?.pre)||!Number.isFinite(options?.post)||options.pre<0||options.pre>30||options.post<1||options.post>30)throw Error('Интервал до: 0–30 сек., после: 1–30 сек.');
-  const groups=new Map();for(const p of picks){const e=d.events.find(x=>x.tick===p.tick&&x.victim===p.victim);if(!e)continue;
-    const subject=type==='kill'?e.attacker:e.victim,other=type==='kill'?e.victim:e.attacker,id=String(pov==='player'?subject:other);if(!/^\d{17}$/.test(id))continue;
-    if(!groups.has(id))groups.set(id,[]);groups.get(id).push(e);}
-  const out=[];for(const [id,evs] of groups)for(const c of plan(evs,{...options,killSeries:type==='kill'&&pov==='player',maxTick:d.maxTick,roundList:d.roundList,trackEvents:true}))out.push({...c,pov:id,povName:d.players.find(p=>p.id===id)?.name||''});
-  if(!out.length)throw Error('Нет моментов с доступным игроком для POV');return out.sort((a,b)=>a.start-b.start);});
+  return require('./model.cjs').planPicks(d,picks,type,pov,options);});
 safe('demo:fullRounds',({file,player,lead})=>{const d=demos.get(file);if(!d)throw Error('Демка не импортирована');return fullRounds(d,String(player),{lead});});
 safe('demo:plan',({file,player,picked,options})=>{let d=demos.get(file);if(!d)throw Error('Демка не импортирована');if(!Number.isFinite(options.pre)||!Number.isFinite(options.post)||options.pre<0||options.pre>30||options.post<1||options.post>30)throw Error('Интервал до: 0–30 сек., после: 1–30 сек.');return plan(d.events.filter(e=>e.attacker===player&&(!picked.length||picked.includes(e.tick))),{...options,maxTick:d.maxTick,roundList:d.roundList,trackEvents:true});});safe('queue:get',()=>({queue,active,log}));safe('queue:add',({file,player,clips,options})=>{let d=demos.get(file);if(!d||!d.players.some(p=>p.id===player))throw Error('Сначала импортируй демку и выбери игрока');require('./olddemo.cjs').assertPlayable(file);const util=Array.isArray(d.utility)?d.utility:[];clips=clips.map(c=>clipWindow(c,d,player)).map(c=>({...c,nades:util.filter(u=>u.player===String(c.pov||player)&&Number.isSafeInteger(u.throwTick)&&Number.isSafeInteger(u.tick)&&u.throwTick>=c.start-32&&u.throwTick<c.end).map(u=>({t:u.throwTick,d:u.tick,type:u.type}))}));let j={...settings,...skinLoadout.snapshot(settings,d),...Object.fromEntries(cap.keys.map(k=>[k,options[k]??settings[k]])),demo:file,player,clips,map:d.map,name:d.name,playerName:d.players.find(p=>p.id===player).name,status:'waiting',id:Date.now().toString()+Math.random().toString(16).slice(2,8)};validate(j);queue.push(j);emit();return j.id;});safe('queue:start',()=>{if(controller){if(controller.signal.aborted)throw Error('Запись ещё останавливается. Повтори через несколько секунд');return true;}if(!queue.some(x=>x.status==='waiting'))throw Error('Очередь пуста');void startQueue();return true;});safe('queue:stop',()=>{controller?.abort();return true});safe('queue:retry',id=>{const j=queue.find(x=>x.id===String(id));if(!j)throw Error('Задание не найдено');if(j.status==='running')throw Error('Задание уже записывается');for(const k of ['error','outputs','phase','clip','total','failedClips','lastStage','workFolder','resultFolder'])delete j[k];j.status='waiting';emit();if(!controller)void startQueue();return true;});safe('queue:remove',id=>{queue=queue.filter(j=>j.id!==id||j.status==='running');emit();return true;});safe('queue:folder',async id=>{
   const j=queue.find(x=>x.id===id);

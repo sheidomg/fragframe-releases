@@ -15,6 +15,11 @@ const {
   hudModeOf,
 } = require('./capture.cjs');
 const stream = require('./stream.cjs');
+const { outputSize } = require('./quality.js');
+function resize(j) {
+  const size=outputSize(j);
+  return size===j.resolution ? '' : 'scale='+size.replace('x',':')+':flags=lanczos,setsar=1';
+}
 const materials = require('./materials.cjs'),
   scene = require('./scene.cjs');
 const snow = require('./snow.cjs');
@@ -112,7 +117,7 @@ async function pickEncoder(j, log, signal, run = exec) {
   let first;
   for (const plainNvenc of [false, true]) {
     try {
-      await run(j.ffmpeg, ['-hide_banner', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=' + j.resolution + ':r=' + j.fps,
+      await run(j.ffmpeg, ['-hide_banner', '-v', 'error', '-f', 'lavfi', '-i', 'color=s=' + outputSize(j) + ':r=' + j.fps,
         '-frames:v', '1', ...require('./quality.js').args({ ...j, plainNvenc }), '-pix_fmt', 'yuv420p', '-f', 'null', '-'], signal);
       if (plainNvenc) {
         j.plainNvenc = true;
@@ -228,10 +233,11 @@ async function encode(j, dir, log, signal) {
   {
     const gf = require('./grade.cjs').filter(j);
     if (gf) log('Цветокоррекция: ' + gf);
-    const vf = [...(gf ? [gf.replace(/,format=yuv420p$/, ',format=gbrp')] : []), 'setsar=1'];
-    if (j.watermark) vf.push(watermarkFilter());
+    const vf = gf ? [gf.replace(/,format=yuv420p$/, ',format=gbrp')] : [];
+    const scale = outputSize(j)===j.resolution ? '' : outputSize(j).replace('x',':')+':';
     // Без явной матрицы HD-видео кодируется как BT.601, а плеер читает BT.709: цвета уходят
-    vf.push('scale=out_color_matrix=bt709:out_range=tv:flags=lanczos+accurate_rnd+full_chroma_int', 'format=yuv420p');
+    vf.push('scale='+scale+'out_color_matrix=bt709:out_range=tv:flags=lanczos+accurate_rnd+full_chroma_int', 'format=yuv420p','setsar=1');
+    if (j.watermark) vf.push(watermarkFilter());
     args.push('-vf', vf.join(','));
   }
   args.push(
@@ -342,7 +348,7 @@ async function verifyOutput(j, file, c, signal, log = () => {}) {
   const v = (data.streams || []).find((x) => x.codec_type === 'video'),
     au = (data.streams || []).find((x) => x.codec_type === 'audio');
   if (!v) throw Error('Нет видеопотока');
-  const [w, h] = j.resolution.split('x').map(Number);
+  const [w, h] = outputSize(j).split('x').map(Number);
   const [a, b] = String(v.avg_frame_rate).split('/').map(Number);
   if (v.width !== w || v.height !== h || Math.abs(a / b - j.fps) > 0.01)
     throw Error(
@@ -417,6 +423,7 @@ async function encodeDepth(j, dir, log, signal) {
       path.join(path.dirname(frames[0]), m[1] + '%0' + m[2].length + 'd' + m[3]),
     );
   }
+  if (resize(j)) args.push('-vf',resize(j));
   args.push('-an', '-r', String(j.fps), '-c:v', 'libx264', '-preset', 'fast', '-crf', '12', '-pix_fmt', 'yuv420p', out);
   log('Кодирование глубины: ' + out);
   await exec(j.ffmpeg, args, signal);
@@ -452,7 +459,7 @@ async function encodeViewmodel(j, dir, log, signal, mainFrames) {
   args.push(
     '-an',
     '-vf',
-    'setsar=1',
+    resize(j) || 'setsar=1',
     '-r',
     String(j.fps),
     '-c:v',

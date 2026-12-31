@@ -70,7 +70,7 @@ async function publish(job, session, sources, signal, progress=()=>{}, step=()=>
     const streams=JSON.parse(stdout).streams;
     if (audio && sources.every(s=>s.voices) && streams.filter(s=>s.codec_type==='audio').length!==2) throw Error('Нет дорожки голосов: '+path.basename(file));
     const v=streams.find(s=>s.codec_type==='video'), a=streams.find(s=>s.codec_type==='audio');
-    if (!v || v.width+'x'+v.height!==job.resolution || +v.nb_read_packets!==count ||
+    if (!v || v.width+'x'+v.height!==require('./quality.js').outputSize(job) || +v.nb_read_packets!==count ||
         !Number.isFinite(+v.duration) || Math.abs(v.duration-count/fps)>0.05 ||
         !!a!==audio || (a && (!Number.isFinite(+a.duration) || Math.abs(a.duration-v.duration)>0.25)))
       throw Error('Ошибка проверки кадров или звука при экспорте ' + path.basename(file));

@@ -28,6 +28,15 @@ function update(o,k,v){
   if(k==='crf')next[key(o.encoder)]=v;
   return next;
 }
-if(typeof module!=='undefined'&&module.exports)module.exports={args,update,fallback,COLOR};
-else window.FFQuality={update};
+// Only widen narrower sources on export. Keep the CS2 capture size unchanged.
+function outputSize({resolution,stretch169}) {
+  if (stretch169!==true || !/^\d{3,4}x\d{3,4}$/.test(resolution)) return resolution;
+  const [w,h]=resolution.split('x').map(Number);
+  if (!w || !h || w*9>=h*16) return resolution;
+  const height = [720,1080,1440,2160].find(size=>size>=h && size<=h*1.5)
+    || Math.min(4320,Math.ceil(h/18)*18);
+  return (height/9*16)+'x'+height;
+}
+if(typeof module!=='undefined'&&module.exports)module.exports={args,update,fallback,COLOR,outputSize};
+else window.FFQuality={update,outputSize};
 })();

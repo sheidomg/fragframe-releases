@@ -1,6 +1,23 @@
 'use strict';
 // Русский текст интерфейса → английский. {} — подставляемое значение, порядок значений не меняется.
 (root=>{const EN={
+'Глазами жертвы':'Victim POV',
+'Глазами убийцы':'Killer POV',
+'Клип глазами жертвы':'Create victim POV clip',
+'Клип глазами жертвы · {}':'Victim POV clip · {}',
+'{} · Глазами жертвы':'{} · Victim POV',
+'Выбрать раунды и жертв':'Choose rounds and victims',
+'Кто убивает':'Killers',
+'Кого убили':'Victim',
+'Все жертвы':'All victims',
+'Камера':'Camera',
+'Каждая смерть — отдельный клип. Запись заканчивается через 0,25 с после убийства.':'Each death gets its own clip, ending 0.25 seconds after the kill.',
+'Растянуть до 16:9':'Stretch to 16:9',
+'Размер готового видео':'Output resolution',
+'Рабочая сессия восстановлена':'Session restored',
+'Не удалось восстановить демки. Проверь, что файлы доступны и не изменились. {}':'Could not restore demos. Check that the files are available and unchanged. {}',
+'Продолжить прошлую сессию':'Resume previous session',
+'Автосохранение недоступно. Проверь место на диске и права записи.':'Autosave unavailable. Check disk space and write permissions.',
 'Запись не содержит все убийства серии':'Some kills in the streak are missing from the recording',
 'Скины':'Skins',
 'Настроить скины':'Edit skins',

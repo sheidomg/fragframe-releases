@@ -2,7 +2,6 @@
 // Input overlay: нажатия игрока из демки (demoparser2 parseTicks) -> прозрачное видео ProRes 4444 (.mov)
 // для наложения в видеоредакторе. Рисуется FFmpeg (drawbox/drawtext), CS2 не нужен.
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');
-const {Worker}=require('node:worker_threads');
 
 const TICKRATE=64;
 // Раскладка в условных единицах (масштабируется overlayScale). base — всегда, extra — Shift/Ctrl/Space.
@@ -88,15 +87,10 @@ async function render(ffmpeg,intervals,o,out,duration,fps,signal){
   return out;
 }
 
-// Нажатия игрока по диапазонам тиков — в отдельном потоке, чтобы не блокировать окно.
+// Нажатия игрока по диапазонам тиков в отдельном процессе.
 function extractButtons(file,steamid,ranges){
-  return new Promise((resolve,reject)=>{
-    const w=new Worker(path.join(__dirname,'overlay-worker.cjs'),{workerData:{file,steamid,ranges,props:PROPS}});
-    const timer=setTimeout(()=>{w.terminate();reject(Error('Чтение нажатий не завершилось за 5 минут'))},300000);
-    w.once('message',m=>{clearTimeout(timer);w.terminate();m.error?reject(Error(m.error)):resolve(m.result)});
-    w.once('error',e=>{clearTimeout(timer);reject(e)});
-    w.once('exit',c=>{clearTimeout(timer);reject(Error('Чтение нажатий прервано, код '+c))});
-  });
+  return require('./parser-process.cjs').run('overlay', {file,steamid,ranges,props:PROPS},
+    {timeoutMessage:'Чтение нажатий не завершилось за 5 минут'});
 }
 
 // У каждого фрагмента свой POV: нажатия берутся у того игрока, на котором стоит камера.

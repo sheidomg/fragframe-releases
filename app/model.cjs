@@ -118,6 +118,32 @@ function plan(events, opts = {}) {
   }
   return out;
 }
+// One grenade may create several victim clips at exactly the same tick.
+function planPicks(d, picks, type, pov, options) {
+  const victimView = type==='kill' ? pov==='enemy' : pov==='player';
+  const byPlayer = new Map(), out = [];
+  const wanted = new Set(picks.map(p => p.tick + ':' + p.victim));
+  const names = new Map(d.players.map(p => [p.id, p.name]));
+  const opts = { ...options, maxTick:d.maxTick, roundList:d.roundList, trackEvents:true,
+    killSeries:type==='kill' && !victimView };
+  for (const e of d.events) {
+    if (!wanted.delete(e.tick + ':' + e.victim)) continue;
+    const id = victimView ? e.victim : e.attacker;
+    if (!/^\d{17}$/.test(id) || !names.has(id)) continue;
+    if (victimView) {
+      const [c] = plan([e],opts);
+      if (c) out.push(clipWindow({ ...c, pov:id, povName:names.get(id), victimView:true,
+        killer:e.attacker, killerName:names.get(e.attacker) || e.attackerName }, d, id));
+    } else {
+      if (!byPlayer.has(id)) byPlayer.set(id,[]);
+      byPlayer.get(id).push(e);
+    }
+  }
+  for (const [id,events] of byPlayer)
+    for (const c of plan(events,opts)) out.push({...c,pov:id,povName:names.get(id)});
+  if (!out.length) throw Error('Нет моментов с доступным игроком для POV');
+  return out.sort((a,b)=>a.start-b.start);
+}
 // Only shorten a tail after the last requested event. Allow the death notice
 // to appear before the game hands the camera to a different player.
 function clipWindow(c, d, player) {
@@ -168,4 +194,4 @@ function fullRounds(d, player, { lead = 5, rounds = null } = {}) {
   });
   return out;
 }
-module.exports = { normalize, plan, clipWindow, fullRounds, matchDeaths };
+module.exports = { normalize, plan, planPicks, clipWindow, fullRounds, matchDeaths };

@@ -48,7 +48,8 @@
     const demo = app.d() || { players:[], events:[] };
     const dialog = useRef(null);
     const players = demo.players.filter(p => /^\d{17}$/.test(p.id));
-    const initial = fragment && clips[editClip]?.pov || app.state.player;
+    const saved = useRef(app.workspace?.draft('skin')).current;
+    const initial = saved?.player || fragment && clips[editClip]?.pov || app.state.player;
     const [player, setPlayer] = useState(players.find(p => p.id === initial) || players[0]);
     const teamFor = p => {
       const clip = fragment && clips[editClip];
@@ -57,25 +58,37 @@
       const team = event && (event.attacker === p.id ? event.aTeam : event.vTeam);
       return (team || p?.team) === 'CT' ? 'ct' : 't';
     };
-    const [side, setSide] = useState(() => teamFor(player));
-    const [both, setBoth] = useState(true);
-    const [sets, setSets] = useState(settings.skinPlayers || {});
-    const [presets, setPresets] = useState(settings.skinPresets || {});
-    const [preset, setPreset] = useState('');
-    const [naming, setNaming] = useState(null);
+    const [side, setSide] = useState(() => saved?.side || teamFor(player));
+    const [both, setBoth] = useState(saved?.both ?? true);
+    const [sets, setSets] = useState(saved?.sets || settings.skinPlayers || {});
+    const [presets, setPresets] = useState(saved?.presets || settings.skinPresets || {});
+    const [preset, setPreset] = useState(saved?.preset || '');
+    const [naming, setNaming] = useState(saved?.naming ?? null);
     const [models, setModels] = useState([]);
     const [error, setError] = useState('');
     const [saving, setSaving] = useState(false);
-    const [slot, setSlot] = useState('');
+    const [slot, setSlot] = useState(saved?.slot || '');
     const [model, setModel] = useState(null);
-    const [query, setQuery] = useState('');
+    const [query, setQuery] = useState(saved?.query || '');
     const [draft, setDraft] = useState(null);
     useEffect(() => {
       const node = dialog.current;
       node.showModal();
-      window.ff.skinCatalog().then(setModels).catch(e => setError(e.message));
+      window.ff.skinCatalog().then(items=>{
+        const found=items.find(m=>m.id===saved?.model);
+        if (found) {
+          setModel(found);
+          if (saved.draft && (saved.draft.paint===0 || found.finishes.some(k=>k.paint===saved.draft.paint)))
+            setDraft(saved.draft);
+        } else if (saved?.model) setSlot('');
+        setModels(items);
+      }).catch(e => setError(e.message));
       return () => node.close();
     }, []);
+    React.useLayoutEffect(()=>{
+      if (models.length) app.workspace?.edit('skin',{player:player?.id,side,both,sets,presets,
+        preset,naming,slot,model:model?.id,query,draft});
+    },[models,player,side,both,sets,presets,preset,naming,slot,model,query,draft]);
     const equipment = sets[player?.id] || {};
     const current = equipment[side] || {};
     const used = new Set(demo.events.filter(e => e.attacker === player?.id).map(e => weaponKey(e.weapon)));
