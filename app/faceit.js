@@ -30,7 +30,7 @@ class Page extends React.Component{
     try{const r=await api().download(m.id);if(r.browser){this.setState(s=>({dl:{...s.dl,[m.id]:{stage:'browser'}}}));return;}this.setState(s=>({dl:{...s.dl,[m.id]:{done:true}}}));await this.props.app.import([r.file]);}
     catch(e){this.setState(s=>({dl:{...s.dl,[m.id]:{failed:e.message}}}));throw e;}});}
   keyForm(){const s=this.state;
-    return h('div',{className:'panel fcSetup'},h('div',{className:'panelHead'},h('h3',null,'Поиск матчей по нику'),h('div',{className:'spacer'}),h('small',{className:'muted'},'Дополнительно · Data API')),
+    return h('div',{className:'panel fcSetup'},h('div',{className:'panelHead'},h('h3',null,'Поиск матчей по нику',window.FFHint('Поиск матчей по нику')),h('div',{className:'spacer'}),h('small',{className:'muted'},'Дополнительно · Data API')),
       h('div',{className:'panelBody'},
         h('ol',{className:'fcSteps'},
           h('li',null,'Открой ',h('button',{className:'linkBtn',onClick:()=>api().open('https://developers.faceit.com/')},'developers.faceit.com'),' и войди своим аккаунтом FACEIT.'),
@@ -39,7 +39,7 @@ class Page extends React.Component{
         h('div',{className:'fcKeyRow'},h('input',{type:'password',autoComplete:'off',spellCheck:false,placeholder:'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx',value:s.key,onChange:e=>this.setState({key:e.target.value}),onKeyDown:e=>e.key==='Enter'&&this.saveKey()}),
           h('button',{className:'primary',disabled:!s.key||s.busy==='key',onClick:()=>this.saveKey()},'Сохранить'),
           s.status?.hasKey?h('button',{onClick:()=>this.setState({editKey:false,key:''})},'Отмена'):null),
-        h('label',{className:'check fcTokenToggle'},h('input',{type:'checkbox',checked:s.showToken,onChange:e=>this.setState({showToken:e.target.checked})}),'У меня есть отдельный токен Downloads API'),
+        h('label',{className:'check fcTokenToggle'},h('input',{type:'checkbox',checked:s.showToken,onChange:e=>this.setState({showToken:e.target.checked})}),'У меня есть отдельный токен Downloads API',window.FFHint('У меня есть отдельный токен Downloads API')),
         s.showToken?h('input',{type:'password',autoComplete:'off',spellCheck:false,placeholder:'Токен Downloads API',value:s.token,onChange:e=>this.setState({token:e.target.value})}):null,
         h('div',{className:'help'},'Для прямой загрузки нужен доступ к Downloads API от FACEIT.'),
         s.status&&!s.status.encryption?h('div',{className:'ffsError'},'Шифрование Windows недоступно — ключ не будет сохранён.'):null));}
@@ -68,7 +68,7 @@ class Page extends React.Component{
         st?.hasKey&&!s.editKey?h(F,null,h('span',{className:'tag'},'Ключ подключён'+(st.hasDownloadToken?' · Downloads API':'')),h('button',{onClick:()=>this.setState({editKey:true})},'Изменить ключ'),h('button',{className:'danger',onClick:()=>this.removeKey()},'Удалить ключ')):null,
         h('button',{onClick:()=>api().folder()},'Папка демок')),
       h('div',{className:'panel matchBox'},
-        h('h3',null,'Импорт по ссылке на матч'),
+        h('h3',null,'Импорт по ссылке на матч',window.FFHint('Импорт по ссылке на матч')),
         h('div',{className:'fcSearch'},
           h('input',{placeholder:'https://www.faceit.com/ru/cs2/room/…',value:s.room,onChange:e=>this.setState({room:e.target.value}),onKeyDown:e=>{if(e.key==='Enter'&&s.room.trim())this.openRoom();}}),
           h('button',{className:'primary',disabled:!s.room.trim()||!!s.busy,onClick:()=>this.openRoom()},'Открыть матч'),

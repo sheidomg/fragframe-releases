@@ -43,7 +43,7 @@ function cameraBar(app){
       {clips:result,cameraUndo:{result,original:clips}});
   });
   return h('div',{className:'cameraBar'},
-    h('strong',null,'Камера убийств'),
+    h('strong',null,'Камера убийств',window.FFHint('Камера убийств')),
     victims>0&&h('span',{className:'victimCount'},'Глазами жертв · '+victims),
     h('div',{className:'spacer'}),
     kills&&h('button',{className:'onlyVictims',onClick:()=>convert(false)},'Заменить на POV жертв'),
@@ -83,8 +83,8 @@ class CreateClips extends React.Component{
       (!filterVictim||!st.target||e.victim===st.target) && (!st.weapons||st.weapons.includes(wkey(e.weapon))))
       counts.set(e.round,(counts.get(e.round)||0)+1);
     const chip=(on,label,fn,key)=>h('button',{key,className:'ccChip'+(on?' on':''),'aria-pressed':on,onClick:fn},label);
-    const head=(title,all,none)=>h('div',{className:'ccHead'},h('label',null,title),h('div',{className:'spacer'}),all?h('button',{className:'ccMini',onClick:all},'Все'):null,none?h('button',{className:'ccMini',onClick:none},'Нет'):null);
-    const num=(k,label)=>h('div',{className:'ccField'},h('label',null,label),h('input',{type:'number',min:k==='pre'?0:1,max:30,step:0.5,value:st[k],onChange:e=>this.setState({[k]:e.target.value===''?'':+e.target.value})}));
+    const head=(title,all,none)=>h('div',{className:'ccHead'},h('label',null,title,window.FFHint(title)),h('div',{className:'spacer'}),all?h('button',{className:'ccMini',onClick:all},'Все'):null,none?h('button',{className:'ccMini',onClick:none},'Нет'):null);
+    const num=(k,label)=>h('div',{className:'ccField'},h('label',null,label,window.FFHint(label)),h('input',{type:'number',min:k==='pre'?0:1,max:30,step:0.5,value:st[k],onChange:e=>this.setState({[k]:e.target.value===''?'':+e.target.value})}));
     const post=victimView && !(Number.isFinite(st.post)&&st.post>=1&&st.post<=30)?2:st.post;
     const ok=picks.length>0&&Number.isFinite(st.pre)&&Number.isFinite(post)&&st.pre>=0&&st.pre<=30&&post>=1&&post<=30;
     const create=()=>app.action(async()=>{
@@ -108,9 +108,9 @@ class CreateClips extends React.Component{
       head('Раунды',()=>this.setState({off:[]}),()=>this.setState({off:full.map(c=>c.round)})),
       st.fullError?h('div',{className:'ccWarn'},st.fullError):h('div',{className:'ccChips ccRounds'},...full.map(c=>h('button',{key:c.round,className:'ccChip'+(st.off.includes(c.round)?'':' on'),'aria-pressed':!st.off.includes(c.round),
         title:(c.survived?'Выжил':'Погиб')+' · убийств: '+c.kills,onClick:()=>this.setState({off:toggle(st.off,c.round)})},h('b',null,c.round),h('small',null,mmss(c.end-c.start)+(c.kills?' · '+c.kills+' K':''))))),
-      h('div',{className:'ccField'},h('label',null,'Секунд до старта раунда'),h('input',{type:'number',min:0,max:20,step:1,value:st.lead,onChange:e=>this.setFull({lead:e.target.value===''?'':+e.target.value})})),
-      h('div',{className:'ccField'},h('label',null,'Размытие движения'),h('select',{value:st.blur,onChange:e=>this.setState({blur:+e.target.value})},h('option',{value:60},'Без размытия · быстрее всего'),h('option',{value:240},'Лёгкое · 240 FPS'),h('option',{value:480},'Ровное · 480 FPS, вдвое дольше'),h('option',{value:900},'Максимум · 900 FPS, очень долго'))),
-      h('label',{className:'check ccCheck'},h('input',{type:'checkbox',checked:st.voice,onChange:e=>this.setState({voice:e.target.checked})}),'Голоса команды игрока'),
+      h('div',{className:'ccField'},h('label',null,'Секунд до старта раунда',window.FFHint('Секунд до старта раунда')),h('input',{type:'number',min:0,max:20,step:1,value:st.lead,onChange:e=>this.setFull({lead:e.target.value===''?'':+e.target.value})})),
+      h('div',{className:'ccField'},h('label',null,'Размытие движения',window.FFHint('Размытие движения')),h('select',{value:st.blur,onChange:e=>this.setState({blur:+e.target.value})},h('option',{value:60},'Без размытия · быстрее всего'),h('option',{value:240},'Лёгкое · 240 FPS'),h('option',{value:480},'Ровное · 480 FPS, вдвое дольше'),h('option',{value:900},'Максимум · 900 FPS, очень долго'))),
+      h('label',{className:'check ccCheck'},h('input',{type:'checkbox',checked:st.voice,onChange:e=>this.setState({voice:e.target.checked})}),'Голоса команды игрока',window.FFHint('Голоса команды игрока')),
       h('small',{className:'muted'},'Раунд идёт до смерти игрока и ещё 2 секунды. Если он выжил, до конца раунда и ещё 3 секунды. Получится общее видео и файл на каждый раунд.')];
     return h('div',{className:'modalShade',onClick:e=>{if(e.target===e.currentTarget)onClose();}},
       h('div',{className:'ccModal'},
@@ -119,11 +119,11 @@ class CreateClips extends React.Component{
         h('div',{className:'ccBody'},...(isFull?fullBody:[
           head(filterVictim?'Кто убивает':'Игроки',()=>this.setState({players:players.map(p=>p.id),target:''}),()=>this.setState({players:[],target:''})),
           h('div',{className:'ccChips'},...players.map(p=>chip(st.players.includes(p.id),h(React.Fragment,null,app.face(p,'chipAva'),p.name),()=>this.setState({players:toggle(st.players,p.id),target:''}),p.id))),
-          h('div',{className:'ccField'},h('label',null,'Тип события'),h('select',{value:st.type,onChange:e=>this.setState({type:e.target.value,target:'',pov:'player'})},h('option',{value:'kill'},'Убийство'),h('option',{value:'death'},'Смерть'))),
-          h('div',{className:'ccField'},h('label',null,'Камера'),
+          h('div',{className:'ccField'},h('label',null,'Тип события',window.FFHint('Тип события')),h('select',{value:st.type,onChange:e=>this.setState({type:e.target.value,target:'',pov:'player'})},h('option',{value:'kill'},'Убийство'),h('option',{value:'death'},'Смерть'))),
+          h('div',{className:'ccField'},h('label',null,'Камера',window.FFHint('Камера')),
             h('div',{className:'ccChips ccCamera'},...[false,true].map(v=>chip(v===victimView,
               v?'Глазами жертвы':'Глазами убийцы',()=>this.setState({pov:v===(st.type==='kill')?'enemy':'player'}),String(v))))),
-          filterVictim&&h('div',{className:'ccField'},h('label',{htmlFor:'victimPick'},'Кого убили'),
+          filterVictim&&h('div',{className:'ccField'},h('label',{htmlFor:'victimPick'},'Кого убили',window.FFHint('Кого убили')),
             h('select',{id:'victimPick',value:st.target,onChange:e=>this.setState({target:e.target.value})},
               h('option',{value:''},'Все жертвы'),...players.filter(p=>targets.has(p.id)).map(p=>h('option',{key:p.id,value:p.id},p.name)))),
           head(st.type==='kill'?'Раунды · убийств за раунд':'Раунды',()=>this.setState({rounds}),()=>this.setState({rounds:[]})),
@@ -134,7 +134,7 @@ class CreateClips extends React.Component{
             ? h('div',{className:'ccPovNote'},'Каждая смерть — отдельный клип. Запись заканчивается через 0,25 с после убийства.')
             : num('post','Секунд после момента'),
           !victimView&&st.type==='kill'&&h('div',{className:'ccField'},
-            h('label',{htmlFor:'ccGrouping'},'Объединение убийств'),
+            h('label',{htmlFor:'ccGrouping'},'Объединение убийств',window.FFHint('Объединение убийств')),
             h('select',{id:'ccGrouping',value:st.grouping,onChange:e=>this.setState({grouping:e.target.value})},
               h('option',{value:'timer'},'По времени после убийства'),
               h('option',{value:'round'},'Три и больше за раунд или два с интервалом до 6 секунд'),
@@ -142,7 +142,7 @@ class CreateClips extends React.Component{
             st.grouping==='timer'&&h('small',{className:'ccPovNote'},'Каждое убийство до конца записи запускает отсчёт заново.')),
           head('Оружие',()=>this.setState({weapons:null}),()=>this.setState({weapons:[]})),
           weapons.length?h('div',{className:'ccChips'},...weapons.map(w=>chip(wsel.includes(w),wname(w),()=>this.setState({weapons:toggle(wsel,w)}),w))):h('small',{className:'muted'},'Нет моментов по выбранным игрокам и раундам')]),
-          h('label',{className:'check ccCheck'},h('input',{type:'checkbox',checked:st.replace,onChange:e=>this.setState({replace:e.target.checked})}),'Удалить текущие фрагменты'+(app.state.clips?.length?' ('+app.state.clips.length+')':'')),
+          h('label',{className:'check ccCheck'},h('input',{type:'checkbox',checked:st.replace,onChange:e=>this.setState({replace:e.target.checked})}),'Удалить текущие фрагменты'+(app.state.clips?.length?' ('+app.state.clips.length+')':''),window.FFHint('Удалить текущие фрагменты')),
           null),
         h('div',{className:'ccFoot'},h('small',{className:'muted'},isFull?'Раундов: '+sel.length+' · '+mmss(sel.reduce((n,c)=>n+c.end-c.start,0)):'Моментов: '+picks.length),h('div',{className:'spacer'}),
           h('button',{className:'primary',disabled:isFull?!sel.length:!ok,onClick:isFull?createFull:create},isFull?'Добавить раунды':'Создать фрагменты'),h('button',{onClick:onClose},'Отмена'))));}

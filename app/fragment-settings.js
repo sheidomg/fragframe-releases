@@ -17,7 +17,7 @@ class GradePreview extends React.Component{constructor(p){super(p);this.state={p
   load(){const key=this.last=this.key(),v={};for(const k of GRADE_KEYS)v[k]=this.props.d[k];this.setState({busy:true,err:''});
     window.ff.gradePreview(v,this.state.src?{map:this.state.src,i:this.state.i}:[0.15,0.5,0.85][this.state.i]).then(pv=>{if(!this.gone&&key===this.key())this.setState({pv,busy:false});}).catch(e=>{if(!this.gone)this.setState({busy:false,err:String(e.message||e).replace(/^Error invoking remote method '[^']+': (Error: )?/,'')});});}
   render(){const {pv,src,i,maps,after}=this.state,n=this.count(),go=k=>this.setState({i:(i+k+n)%n});return h('div',{className:'gradePv'},
-    h('div',{className:'field ffsField'},h('label',null,'Карта'),h('select',{value:src,onChange:e=>this.setState({src:e.target.value,i:0})},h('option',{value:''},'Мой последний клип'),...maps.map(m=>h('option',{key:m.id,value:m.id},m.id)))),
+    h('div',{className:'field ffsField'},h('label',null,'Карта',window.FFHint('Карта')),h('select',{value:src,onChange:e=>this.setState({src:e.target.value,i:0})},h('option',{value:''},'Мой последний клип'),...maps.map(m=>h('option',{key:m.id,value:m.id},m.id)))),
     h('div',{className:'gradeImgs'},pv?h('img',{src:after?pv.after:pv.before,alt:'',className:'gradeImg'}):h('div',{className:'gradeImg gradePh'},this.state.busy?'Рендер кадра…':''),
       h('div',{className:'gradeNav'},h('button',{title:'Предыдущий кадр',onClick:()=>go(-1)},'‹'),h('b',null,(i+1)+' / '+n),h('button',{title:'Следующий кадр',onClick:()=>go(1)},'›'))),
     h('div',{className:'gradeBar'},h('button',{className:'ghost',onClick:()=>this.setState({after:!after})},after?'Показать до':'Показать после'),
@@ -66,9 +66,9 @@ function render(st){
   // --- примитивы ---
   const glyph=path=>h('svg',{viewBox:'0 0 24 24',width:16,height:16,stroke:'currentColor',strokeWidth:1.75,strokeLinejoin:'round',strokeLinecap:'round',fill:'none','aria-hidden':true},h('path',{d:path}));
   const tag=()=>h('span',{className:'ffsTag',title:OFF},'не подключено');
-  const check=(label,k,extra)=>h('label',{className:'check ffsCheck'},h('input',{type:'checkbox',checked:!!d[k],onChange:e=>set(k,e.target.checked)}),label,extra);
+  const check=(label,k,extra)=>h('label',{className:'check ffsCheck'},h('input',{type:'checkbox',checked:!!d[k],onChange:e=>set(k,e.target.checked)}),label,window.FFHint(label),extra);
   const offCheck=label=>h('label',{className:'check ffsCheck dim'},h('input',{type:'checkbox',disabled:true}),label,tag());
-  const field=(label,control,extra)=>h('div',{className:'field ffsField'},h('label',null,label,extra),control);
+  const field=(label,control,extra)=>h('div',{className:'field ffsField'},h('label',null,label,window.FFHint(label),extra),control);
   const offField=(label,text)=>field(label,h('button',{className:'ffsLink',disabled:true,title:OFF},h('span',null,text),h('span',null,'›')),tag());
   const linkField=(label,text,fn,active)=>field(label,h('button',{className:cls('ffsLink',active&&'on'),onClick:fn},h('span',null,text),h('span',null,'›')));
   const offSelect=(label,text)=>field(label,h('select',{disabled:true,title:OFF},h('option',null,text)),tag());
@@ -83,11 +83,11 @@ function render(st){
   const swatch=(k,on=true)=>{const v=d[k]??'#808080';return h('div',{className:'ffsColorRow'},
     h('input',{type:'color',value:/^#[0-9a-f]{6}$/i.test(v)?v:'#000000',disabled:!on,onChange:e=>set(k,e.target.value)}),
     h('input',{type:'text',value:v,disabled:!on,maxLength:7,spellCheck:false,onChange:e=>set(k,e.target.value.trim())}));};
-  const color=(sub,k,on)=>h('div',{className:cls('ffsColor',!on&&'dim')},h('small',null,sub),swatch(k,on));
+  const color=(sub,k,on)=>h('div',{className:cls('ffsColor',!on&&'dim')},h('small',null,sub,window.FFHint(sub)),swatch(k,on));
   const colorRow=(label,k,a,b,extra)=>h('div',{className:'ffsColorLine'},
-    h('label',{className:'check ffsCheck'},h('input',{type:'checkbox',checked:!!d[k],onChange:e=>set(k,e.target.checked)}),label),
+    h('label',{className:'check ffsCheck'},h('input',{type:'checkbox',checked:!!d[k],onChange:e=>set(k,e.target.checked)}),label,window.FFHint(label)),
     color(a[0],a[1],d[k]),color(b[0],b[1],d[k]),h('div',null,extra||null));
-  const slider=(label,k)=>h('div',{className:'ffsSlider'},h('div',{className:'ffsSliderHead'},h('small',null,label),h('b',null,d[k]+'%')),
+  const slider=(label,k)=>h('div',{className:'ffsSlider'},h('div',{className:'ffsSliderHead'},h('small',null,label,window.FFHint(label)),h('b',null,d[k]+'%')),
     h('input',{type:'range',min:0,max:100,step:1,value:d[k],onChange:e=>set(k,+e.target.value)}));
 
   // --- вкладки ---
@@ -142,11 +142,11 @@ function render(st){
   const FINISHES=[['neon','Свечение'],['shift','Перелив'],['metal','Металл'],['plasma','Плазма'],['fire','Огонь'],['blood','Кровь'],['toxic','Токсичный'],['galaxy','Галактика'],['gold','Золото'],['diamond','Алмаз'],['sakura','Сакура'],['void','Пустота']];
   const materialsSub=()=>sub('Материалы',h(React.Fragment,null,
     ...materialGroups.map(([k,label])=>{const on=!!d[k]&&d[k]!=='original';return h('div',{key:k,className:'ffsSection'},
-      h('label',{className:'check ffsCheck'},h('input',{type:'checkbox',checked:on,onChange:e=>{const last={...(s.fsFinish||{})};if(on)last[k]=d[k];st.setState({fsFinish:last});set(k,e.target.checked?last[k]||'neon':'original');}}),label),
+      h('label',{className:'check ffsCheck'},h('input',{type:'checkbox',checked:on,onChange:e=>{const last={...(s.fsFinish||{})};if(on)last[k]=d[k];st.setState({fsFinish:last});set(k,e.target.checked?last[k]||'neon':'original');}}),label,window.FFHint('Покрытие')),
       h('div',{className:cls('ffsGrid ffsGrid3',!on&&'dim')},
         field('Эффект',h('select',{value:on?d[k]:s.fsFinish?.[k]||'neon',disabled:!on,onChange:e=>set(k,e.target.value)},...FINISHES.map(([v,n])=>h('option',{key:v,value:v},n)))),
         field('Цвет',swatch(k+'Color',on)),
-        numf('Яркость',k+'Glow',0,12,0.5,on,6)));}),
+        numf('Свечение',k+'Glow',0,12,0.5,on,6)));}),
     h('div',{className:'help'},'Применяется к оружию и рукам наблюдаемого игрока при экспорте. Капли и иней: «Окружение → Эффекты поверхностей».')),
     h('button',{onClick:()=>setMany({matPistol:'original',matWeapon:'original',matKnife:'original',matGloves:'original'})},'Сбросить'));
   const camOn=!!(d.viewmodelEnabled||d.noflash>0||d.smoothView||d.jumpMotion||d.weaponMotion||d.weaponRecoil);
@@ -154,7 +154,7 @@ function render(st){
     section('Эффекты','Motion blur, DOF, эффекты камеры, цветокоррекция и окружение.',
       grid(3,
         field('Motion blur',h('select',{value:d.captureFps,onChange:e=>set('captureFps',+e.target.value)},...blurOptions())),
-        field('DOF (ReShade)',h('select',{value:d.dof||'off',onChange:e=>set('dof',e.target.value)},...[['off','Off'],['soft','Soft'],['universal','Universal'],['strong','Strong']].map(([v,t])=>h('option',{key:v,value:v},t))),h('span',{className:'ffsRight'},h('label',{className:cls('check ffsMini',(d.dof||'off')==='off'&&'dim')},h('input',{type:'checkbox',checked:!!d.dofNear,disabled:(d.dof||'off')==='off',onChange:e=>set('dofNear',e.target.checked)}),'Near DOF'))),
+        field('DOF (ReShade)',h('select',{value:d.dof||'off',onChange:e=>set('dof',e.target.value)},...[['off','Off'],['soft','Soft'],['universal','Universal'],['strong','Strong']].map(([v,t])=>h('option',{key:v,value:v},t))),h('span',{className:'ffsRight'},h('label',{className:cls('check ffsMini',(d.dof||'off')==='off'&&'dim')},h('input',{type:'checkbox',checked:!!d.dofNear,disabled:(d.dof||'off')==='off',onChange:e=>set('dofNear',e.target.checked)}),'Near DOF',window.FFHint('Near DOF')))),
         linkField('Цветокоррекция',d.gradeEnabled?'Включена':'Не выбрано',()=>openSub('grade'),!!d.gradeEnabled),
         field('FOV',h('input',{type:'number',min:60,max:130,placeholder:'90 (по умолчанию)',value:d.fov||'',onChange:e=>set('fov',e.target.value===''?0:Math.round(+e.target.value))})),
         linkField('Окружение',envName,()=>openSub('env'),envOn),
@@ -174,7 +174,7 @@ function render(st){
   const players=st.d()?.players||[],names=d.playerNames||{},overriding=Object.keys(names).length>0||!!s.fsPlayersOn;
   const setName=(id,v)=>{const n={...names};if(v)n[id]=v;else delete n[id];set('playerNames',n);};
   const playersTab=()=>section('Игроки','Переопределяет ники игроков в killfeed и над головами (HLAE mirv_replace_name).',
-    h('label',{className:'check ffsCheck'},h('input',{type:'checkbox',checked:overriding,onChange:e=>{if(e.target.checked)st.setState({fsPlayersOn:true});else{st.setState({fsPlayersOn:false});set('playerNames',{});}}}),'Override player options'),
+    h('label',{className:'check ffsCheck'},h('input',{type:'checkbox',checked:overriding,onChange:e=>{if(e.target.checked)st.setState({fsPlayersOn:true});else{st.setState({fsPlayersOn:false});set('playerNames',{});}}}),'Override player options',window.FFHint('Override player options')),
     overriding?h('div',{className:'ffsPlayers'},...players.map(p=>h('div',{key:p.id,className:'ffsPlayer'},
       h('div',{className:'ffsPlayerName'},h('b',null,p.name),h('small',null,p.id)),
       h('input',{type:'text',maxLength:32,placeholder:'Новый ник',value:names[p.id]||'',onChange:e=>setName(p.id,e.target.value)}))),
@@ -208,7 +208,7 @@ function render(st){
             h('div',{className:'kfLine'},h('small',null,'Рамка выделения'),swatch('kfBorder',on),slider('Непрозрачность','kfBorderAlpha')))))),
       h('button',{onClick:()=>setMany({...KF_DEFAULTS,killfeedColorEnabled:false,killfeedStyleEnabled:false,killfeedHighlight:true})},'Сбросить'));};
 
-  const rng=(label,k,min,max,step,fmt)=>field(label+': '+(fmt?fmt(d[k]):d[k]),h('input',{type:'range',min,max,step,value:d[k],onChange:e=>set(k,+e.target.value)}));
+  const rng=(label,k,min,max,step,fmt)=>field((k==='nadeCamHeight'?'Высота гранаты':label)+': '+(fmt?fmt(d[k]):d[k]),h('input',{type:'range',min,max,step,value:d[k],onChange:e=>set(k,+e.target.value)}));
   const same=v=>GRADE_KEYS.every((g,i)=>Math.abs((d[g]??GRADE_PRESETS.neutral[1][i])-v[i])<1e-6);
   const gradeName=Object.entries(GRADE_PRESETS).find(([,[,v]])=>same(v))?.[0]||'custom';
   const applyGrade=(k,on=true)=>setMany({gradeEnabled:on,...Object.fromEntries(GRADE_KEYS.map((g,i)=>[g,GRADE_PRESETS[k][1][i]]))});
@@ -236,7 +236,7 @@ function render(st){
     block('Цвет мира','worldColorEnabled',field('Цвет мира',swatch('worldColor',d.worldColorEnabled)),numf('Интенсивность цвета мира','worldColorIntensity',0,1,0.05,d.worldColorEnabled)),
     block('Туман','fogEnabled',field('Цвет тумана',swatch('fogColor',d.fogEnabled)),numf('Максимальная плотность тумана','fogOpacity',0,1,0.05,d.fogEnabled),numf('Начало тумана','fogStart',0,20000,10,d.fogEnabled),numf('Конец тумана','fogEnd',1,20000,10,d.fogEnabled)),
     h('div',{className:'ffsSection'},
-      h('label',{className:'check ffsCheck'},h('input',{type:'checkbox',checked:surfOn,onChange:e=>{st.setState({fsSurface:e.target.checked});setMany(e.target.checked?{weaponDrops:true}:{weaponDrops:false,wetEnabled:false,weaponFrost:false,foliageEnabled:false,foliageStrength:10});}}),'Эффекты поверхностей'),
+      h('label',{className:'check ffsCheck'},h('input',{type:'checkbox',checked:surfOn,onChange:e=>{st.setState({fsSurface:e.target.checked});setMany(e.target.checked?{weaponDrops:true}:{weaponDrops:false,wetEnabled:false,weaponFrost:false,foliageEnabled:false,foliageStrength:10});}}),'Эффекты поверхностей',window.FFHint('Эффекты поверхностей')),
       surfOn?h(React.Fragment,null,
         grid(2,field('Эффект',h('select',{value:surfaceKind,onChange:e=>setSurface(e.target.value)},h('option',{value:'wet'},'Влажность поверхностей'),h('option',{value:'frost'},'Иней на моделях'),h('option',{value:'both'},'Влажность и иней'))),
           surfaceKind==='frost'?h('div',{className:'help ffsAlign'},'Иней ложится на оружие и перчатки. Силу инея игра не настраивает.')
@@ -294,7 +294,7 @@ function render(st){
       s.fsNaming!==null
         ?h('div',{className:'ffsPreset'},h('input',{autoFocus:true,maxLength:40,placeholder:'Название нового пресета',value:s.fsNaming,onChange:e=>st.setState({fsNaming:e.target.value}),onKeyDown:e=>{if(e.key==='Enter')savePreset();if(e.key==='Escape'){e.stopPropagation();st.setState({fsNaming:null});}}}),
           h('button',{className:'primary',onClick:savePreset},'Сохранить'),h('button',{onClick:()=>st.setState({fsNaming:null})},'×'))
-        :h('div',{className:'ffsPreset'},h('select',{value:s.fsPreset||'',onChange:e=>choosePreset(e.target.value)},h('option',{value:''},'Без пресета'),h('option',{value:'__new__'},'＋ Создать новый пресет'),...Object.keys(presets).map(n=>h('option',{key:n,value:n},n))),
+        :h('div',{className:'ffsPreset'},window.FFHint('Пресет'),h('select',{value:s.fsPreset||'',onChange:e=>choosePreset(e.target.value)},h('option',{value:''},'Без пресета'),h('option',{value:'__new__'},'＋ Создать новый пресет'),...Object.keys(presets).map(n=>h('option',{key:n,value:n},n))),
           h('button',{className:'ffsIcon',title:s.fsPreset?'Перезаписать пресет «'+s.fsPreset+'»':'Сохранить как новый пресет',onClick:()=>s.fsPreset?persist({...presets,[s.fsPreset]:pick(d)}).then(ok=>ok&&st.setState({message:'Пресет «'+s.fsPreset+'» обновлён'})):st.setState({fsNaming:''})},glyph('M4 3h13l4 4v14H3V3Z M7 3v6h9V3 M7 21v-8h10v8')),
           h('button',{className:'ffsIcon',title:'Удалить выбранный пресет',disabled:!s.fsPreset,onClick:deletePreset},glyph('M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7')))),
     h('div',{className:'ffsTop'},
@@ -306,7 +306,7 @@ function render(st){
       h('div',{className:'ffsTabs',role:'tablist'},...TABS.map(([k,t])=>h('button',{key:k,role:'tab','aria-selected':tab===k,className:tab===k?'active':'',onClick:()=>st.setState({fsTab:k})},t)))),
     h('div',{className:'ffsBody',key:tab},tab==='interface'?interfaceTab():tab==='record'?recordTab():tab==='visual'?visualTab():playersTab()),
     h('div',{className:'modalFoot'},
-      h('select',{className:'ffsScope',value:s.fsScope,onChange:e=>st.setState({fsScope:e.target.value,fsError:''})},...scopeOptions.map(([v,t])=>h('option',{key:v,value:v,disabled:v==='selected'&&!selCount},t))),
+      window.FFHint('Область применения'),h('select',{className:'ffsScope',value:s.fsScope,onChange:e=>st.setState({fsScope:e.target.value,fsError:''})},...scopeOptions.map(([v,t])=>h('option',{key:v,value:v,disabled:v==='selected'&&!selCount},t))),
       s.fsError?h('span',{className:'ffsError'},s.fsError):null,
       h('div',{className:'spacer'}),
       h('button',{className:'primary',onClick:confirm},'Подтвердить'),

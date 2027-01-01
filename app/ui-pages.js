@@ -67,7 +67,7 @@
       h(
         'div',
         { className: 'stField' },
-        h('label', null, label),
+        h('label', null, label, window.FFHint(label)),
         h(
           'div',
           { className: 'stRow' },
@@ -115,15 +115,15 @@
     const flag = (k, label, tip) =>
       h(
         'label',
-        { className: 'stSwitch', title: tip },
+        { className: 'stSwitch' },
         h('input', { type: 'checkbox', checked: !!s[k], onChange: (e) => persist(app, { [k]: e.target.checked }) }),
-        h('span', null, label),
+        h('span', null, label, window.FFHint(label,tip)),
       );
     const select = (k, label, values) =>
       h(
         'label',
         { className: 'stSelect' },
-        label,
+        h('span',null,label,window.FFHint(label)),
         h(
           'select',
           {
@@ -163,7 +163,7 @@
           h(
             'label',
             { className: 'stInline' },
-            'Масштаб',
+            'Масштаб',window.FFHint('Масштаб'),
             h(
               'select',
               { value: s.uiScale || 100, onChange: (e) => persist(app, { uiScale: +e.target.value }) },
@@ -276,7 +276,7 @@
                 checked: (s.glass ?? 60) > 0,
                 onChange: (e) => persist(app, { glass: e.target.checked ? 60 : 0 }),
               }),
-              'Стеклянный фон',
+              'Стеклянный фон',window.FFHint('Стеклянный фон'),
             ),
             h('input', {
               type: 'range',
@@ -295,7 +295,7 @@
             }),
             h('span', { className: 'stPct' }, (s.glass ?? 60) + '%'),
             h('div', { className: 'spacer' }),
-            ...Object.entries(ACCENTS).map(([k, [c]]) =>
+            window.FFHint('Акцент'),...Object.entries(ACCENTS).map(([k, [c]]) =>
               h('button', {
                 key: k,
                 className: 'stDot' + (s.accent === k ? ' on' : ''),
@@ -387,7 +387,7 @@
           title:
             'Число клипов и ошибок. Если что-то сломалось — текст ошибки, конец технического журнала и модель железа. Без имён, ников, путей, SteamID, почты, ключей и файлов.',
         },
-        h('span', null, 'АНОНИМНАЯ СТАТИСТИКА И ОШИБКИ'),
+        h('span', null, 'АНОНИМНАЯ СТАТИСТИКА И ОШИБКИ',window.FFHint('Анонимная статистика')),
         h(
           'b',
           null,

@@ -12,7 +12,7 @@ class Picker extends React.Component{constructor(p){super(p);this.state={maps:nu
     const near=m=>base&&(words(m.map)+words(m.title)).includes(base);
     const list=maps||[],option=m=>h('option',{key:m.key,value:m.key,disabled:m.empty},m.title.slice(0,70)+(m.empty?' · пустая, без карты':''));
     const like=list.filter(near),rest=list.filter(m=>!near(m));
-    return h('div',{className:'field wsField'},h('label',{title:'Подпишись на переделку этой же карты в Мастерской Steam и дождись загрузки. Файлы игры и демка не меняются.'},'Карта из Мастерской'),
+    return h('div',{className:'field wsField'},h('label',{title:'Подпишись на переделку этой же карты в Мастерской Steam и дождись загрузки. Файлы игры и демка не меняются.'},'Карта из Мастерской',window.FFHint('Карта из Мастерской')),
       h('select',{value:own,onFocus:this.load,onChange:e=>onChange(e.target.value?map+':'+e.target.value:'')},
         h('option',{value:''},maps?'Обычная карта из демки':'Поиск карт…'),
         own&&maps&&!list.some(m=>m.key===own)?h('option',{value:own},'Не найдена: '+own.split('/')[1]):null,

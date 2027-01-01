@@ -144,10 +144,10 @@
         h('div', { className:'skRow skTeams' }, ...['t','ct'].map(team =>
           button(team.toUpperCase(), () => setSide(team), { key:team, 'aria-pressed':side === team })),
           h('label', null, h('input', { type:'checkbox', checked:both, onChange:e => setBoth(e.target.checked) }),
-            'Оружие, нож и перчатки для обеих сторон')),
+            'Оружие, нож и перчатки для обеих сторон',window.FFHint('Обе стороны'))),
         h('div', { className:'skBody' },
           grid(['knife','gloves','agent'].map(key => equipmentCard(key))),
-          h('h3', null, 'Оружие игрока'),
+          h('h3', null, 'Оружие игрока',window.FFHint('Оружие игрока')),
           grid([...guns.map(gun => equipmentCard(gun.key,gun)),
             button('+ ' + labels.gun, () => setSlot('gun'), { key:'add', className:'skAdd' })])));
     }
@@ -175,7 +175,7 @@
     function detail() {
       const kit = model.finishes.find(k => k.paint === draft.paint) || vanilla(model);
       const set = (key, value) => setDraft({ ...draft, [key]:value });
-      const field = (label,key,min,max,step) => h('label',null,label,h('input',{
+      const field = (label,key,min,max,step) => h('label',null,h('span',null,label,window.FFHint(label)),h('input',{
         type:'number', step, min, max, value:draft[key],
         onChange:e => set(key,e.target.value === '' ? '' : +e.target.value)
       }));

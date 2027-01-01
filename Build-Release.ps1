@@ -130,7 +130,7 @@ if ((Test-Path -LiteralPath $updCfg) -and (Test-Path -LiteralPath (Join-Path $pr
     $u = Get-Content -LiteralPath $updCfg -Raw | ConvertFrom-Json
     if ($u.assets) {
         $assetUrl = ($u.assets -replace '\{version\}', $version) + "$name.exe"
-        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'В «Моментах» каждое убийство до конца таймера продлевает запись. Для старого режима выбери объединение за раунд. В генераторе можно заменить камеру на POV жертв или добавить второй ракурс. Файлы жертв помечены Victim POV и ником. Для новых настроек создай фрагменты заново. English: Kills before the timer expires extend the clip. Round grouping is still available. Switch to victim POV or add both views. Look for Victim POV and the nickname in the filename. Recreate clips to apply new timing.'
+        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Наведи курсор на знак вопроса рядом с настройкой, чтобы узнать, как она влияет на клип. После успешной записи можно поставить от 1 до 5 звёзд и написать, что улучшить. Отправка добровольная. Снижена нагрузка на интерфейс при записи. English: Hover over a question mark for help with a setting. After a successful recording, optionally leave a star rating and a short comment. Frequent render updates now put less load on the interface.'
         if ($LASTEXITCODE -ne 0) { throw 'Не удалось подписать манифест обновления' }
         Write-Host "   Обновление: загрузи $name.exe и latest.json в релиз v$version"
     }
