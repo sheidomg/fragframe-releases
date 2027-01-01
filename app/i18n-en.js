@@ -1,6 +1,19 @@
 'use strict';
 // Русский текст интерфейса → английский. {} — подставляемое значение, порядок значений не меняется.
 (root=>{const EN={
+'Камера жертвы не совпадает с событием. Создай фрагмент заново.':'Victim camera does not match the event. Recreate the clip.',
+'Камера убийств':'Kill camera',
+'Глазами жертв · {}':'Victim POV · {}',
+'Заменить на POV жертв':'Switch to victim POV',
+'Добавить POV жертв':'Add victim POV',
+'Отменить смену камеры':'Undo camera change',
+'Раунды · убийств за раунд':'Rounds · kills per round',
+'Объединение убийств':'Group kills',
+'По времени после убийства':'Use time after kill',
+'Каждое убийство отдельно':'Separate clip per kill',
+'Каждое убийство до конца записи запускает отсчёт заново.':'Each kill before the recording ends restarts the timer.',
+'Режим выбирается при создании фрагментов':'Choose the mode when creating clips',
+'Объединять новые серии':'Group new multi-kills',
 'Глазами жертвы':'Victim POV',
 'Глазами убийцы':'Killer POV',
 'Клип глазами жертвы':'Create victim POV clip',

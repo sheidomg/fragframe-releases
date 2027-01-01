@@ -39,6 +39,8 @@ const quote = (s) => {
 
 const wantsPov = (o) => o.povHud && hudModeOf(o) === 'demo';
 function clipOptions(j, c) {
+  if (c.victimView && (!/^\d{17}$/.test(c.pov) || c.pov === c.killer))
+    throw Error('Камера жертвы не совпадает с событием. Создай фрагмент заново.');
   const x = { ...j, player: c.pov || j.player };
   Object.assign(x, pickFragment(c.overrides));
   if (c.stream === true || (c.continuous && c.end - c.start >= 20 * 64)) x.stream = true;

@@ -130,7 +130,7 @@ if ((Test-Path -LiteralPath $updCfg) -and (Test-Path -LiteralPath (Join-Path $pr
     $u = Get-Content -LiteralPath $updCfg -Raw | ConvertFrom-Json
     if ($u.assets) {
         $assetUrl = ($u.assets -replace '\{version\}', $version) + "$name.exe"
-        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Выбери убийство и нажми «Клип глазами жертвы». В «Моментах» видны киллы по раундам. Включи «Растянуть до 16:9», чтобы получить 1920×1080 из 1280×960. После вылета FragFrame восстанавливает проект и черновики. Разбор демок теперь работает в отдельном процессе. English: Select a kill and create a victim POV clip. See kill counts per round. Enable Stretch to 16:9 for 1280×960 to 1920×1080 export. FragFrame now restores projects and drafts after a crash. Demo parsing runs in a separate process.'
+        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'В «Моментах» каждое убийство до конца таймера продлевает запись. Для старого режима выбери объединение за раунд. В генераторе можно заменить камеру на POV жертв или добавить второй ракурс. Файлы жертв помечены Victim POV и ником. Для новых настроек создай фрагменты заново. English: Kills before the timer expires extend the clip. Round grouping is still available. Switch to victim POV or add both views. Look for Victim POV and the nickname in the filename. Recreate clips to apply new timing.'
         if ($LASTEXITCODE -ne 0) { throw 'Не удалось подписать манифест обновления' }
         Write-Host "   Обновление: загрузи $name.exe и latest.json в релиз v$version"
     }

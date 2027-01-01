@@ -74,7 +74,7 @@ test('Объединённый момент сохраняет все тики �
 
 test('Серии одного игрока сохраняются непрерывно и при экспорте', () => {
   const { slices } = require('./export.cjs');
-  const options = { merge:true, trackEvents:true, pre:1, post:1 };
+  const options = { merge:true, mergeMode:'round', trackEvents:true, pre:1, post:1 };
   const kill = (tick, round=1, attacker=player) => ({ tick, round, attacker });
   const pair = [kill(1000),kill(1384)];
   const [bounded] = plan(pair, {...options,roundList:[{n:1,start:800},{n:2,start:1410}]});

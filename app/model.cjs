@@ -97,9 +97,11 @@ function plan(events, opts = {}) {
     const key = group(e);
     const last = previous.get(key);
     const series = opts.merge && opts.killSeries !== false;
-    const join = last && (series
-      ? counts.get(key) >= 3 || e.tick - last.tick <= 6 * rate
-      : start <= last.clip.end);
+    // A clip is [start, end). Only the previous kill's tail keeps it open.
+    // Overlapping lead-ins must not connect two independent moments.
+    const join = last && (!series ? start <= last.clip.end
+      : opts.mergeMode === 'round' ? counts.get(key) >= 3 || e.tick - last.tick <= 6 * rate
+      : e.tick < last.clip.end);
     if (opts.merge && join) {
       const { clip } = last;
       clip.end = Math.max(clip.end, end);
@@ -129,7 +131,10 @@ function planPicks(d, picks, type, pov, options) {
   for (const e of d.events) {
     if (!wanted.delete(e.tick + ':' + e.victim)) continue;
     const id = victimView ? e.victim : e.attacker;
-    if (!/^\d{17}$/.test(id) || !names.has(id)) continue;
+    if (!/^\d{17}$/.test(id) || !names.has(id)) {
+      if (victimView) throw Error('POV отсутствует в демке');
+      continue;
+    }
     if (victimView) {
       const [c] = plan([e],opts);
       if (c) out.push(clipWindow({ ...c, pov:id, povName:names.get(id), victimView:true,
@@ -139,14 +144,48 @@ function planPicks(d, picks, type, pov, options) {
       byPlayer.get(id).push(e);
     }
   }
-  for (const [id,events] of byPlayer)
-    for (const c of plan(events,opts)) out.push({...c,pov:id,povName:names.get(id)});
+  for (const [id,events] of byPlayer) {
+    const ordered = [...events].sort((a,b)=>a.tick-b.tick);
+    for (const c of plan(ordered,opts)) {
+      const victims = ordered.filter(e=>e.round===c.round && c.eventTicks.includes(e.tick)).map(e=>e.victim);
+      out.push({...c,pov:id,povName:names.get(id),eventVictims:victims});
+    }
+  }
   if (!out.length) throw Error('Нет моментов с доступным игроком для POV');
   return out.sort((a,b)=>a.start-b.start);
+}
+// Reuse the lead-in of EACH event, even when the killer has one long take.
+function victimClips(d, clips, player, keep) {
+  const seen = new Set(clips.filter(c=>c.victimView).map(c=>c.eventTicks[0]+':'+c.pov));
+  const result = [];
+  for (const c of clips) {
+    if (c.full || c.victimView || !c.eventTicks?.length) { result.push(c); continue; }
+    if (keep) result.push(c);
+    const attacker = c.pov || player;
+    for (const [i,tick] of c.eventTicks.entries()) {
+      const candidates = d.events.filter(e=>e.round===c.round && e.tick===tick && e.attacker===attacker);
+      const e = c.eventVictims ? candidates.find(x=>x.victim===c.eventVictims[i])
+        : candidates[c.eventTicks.slice(0,i).filter(t=>t===tick).length];
+      if (!e || e.victim===attacker) throw Error('Камера жертвы не совпадает с событием. Создай фрагмент заново.');
+      const key = tick+':'+e.victim;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const start = Math.max(c.start, c.eventWindows?.[i]?.[0] ?? tick-(c.eventTicks[0]-c.start));
+      const [v] = planPicks(d,[e],'kill','enemy',{pre:(tick-start)/64,post:1});
+      if (c.overrides) v.overrides = c.overrides;
+      result.push(v);
+    }
+  }
+  return result;
 }
 // Only shorten a tail after the last requested event. Allow the death notice
 // to appear before the game hands the camera to a different player.
 function clipWindow(c, d, player) {
+  if (c.victimView && (!c.pov || c.pov === c.killer || c.eventTicks?.length !== 1 ||
+    !d.events.some(e => e.round === c.round && e.tick === c.eventTicks[0] &&
+      e.victim === c.pov && e.attacker === c.killer))) {
+    throw Error('Камера жертвы не совпадает с событием. Создай фрагмент заново.');
+  }
   const who = String(c.pov || player);
   if (!d.players.some((p) => p.id === who)) throw Error('POV отсутствует в демке');
   const ticks = c.eventTicks;
@@ -158,10 +197,14 @@ function clipWindow(c, d, player) {
   )
     throw Error('Событие за границами фрагмента или выбран другой игрок');
   const last = Math.max(...ticks);
-  const death = events.find((e) => e.victim === who && e.tick >= Math.min(...ticks) && e.tick < c.end);
-  if (!death) return c;
-  if (death.tick < last) throw Error('Выбранный игрок погиб до последнего события. Раздели фрагменты или смени POV.');
-  return { ...c, end: Math.min(c.end, death.tick + 16), cutOnDeath: death.tick };
+  // The kill list omits deaths from falls, the bomb and self-damage.
+  const first = Math.min(...ticks);
+  let death = c.end;
+  for (const e of events) if (e.victim === who && e.tick >= first && e.tick < death) death = e.tick;
+  for (const e of d.deaths || []) if (e.id === who && e.tick >= first && e.tick < death) death = e.tick;
+  if (death === c.end) return c;
+  if (death < last) throw Error('Выбранный игрок погиб до последнего события. Раздели фрагменты или смени POV.');
+  return { ...c, end: Math.min(c.end, death + 16), cutOnDeath: death };
 }
 // Весь матч игрока: от конца закупки до смерти. Выживший виден до конца раунда и ещё SURVIVED тиков.
 const FALL = 128,
@@ -194,4 +237,4 @@ function fullRounds(d, player, { lead = 5, rounds = null } = {}) {
   });
   return out;
 }
-module.exports = { normalize, plan, planPicks, clipWindow, fullRounds, matchDeaths };
+module.exports = { normalize, plan, planPicks, victimClips, clipWindow, fullRounds, matchDeaths };

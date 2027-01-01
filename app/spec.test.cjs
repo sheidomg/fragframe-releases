@@ -51,7 +51,10 @@ assert(cmds.includes('echo FRAGFRAME_b_PLAYER_NOT_FOUND'));
   for (let i = 0; i < 50; i++) frame({ curStage: 0, isBefore: true });
   assert.equal(cmds.filter((c) => c.startsWith('spec_')).length, 0);
   assert.equal(cmds.filter((c) => c === 'echo FRAGFRAME_d_PLAYER').length, 1);
-  call(handlers[1], 'fragframe_start', 'FRAGFRAME_d', '120');
+  call(handlers[1], 'fragframe_start', 'FRAGFRAME_d', '120', '3050', '76561198000000002');
+  assert(cmds.includes('echo FRAGFRAME_d_NOT_READY'));
+  assert(!cmds.some(c=>c.includes('record start')));
+  call(handlers[1], 'fragframe_start', 'FRAGFRAME_d', '120', '3050', id);
   assert(cmds.includes('mirv_streams record start; echo FRAGFRAME_d_START'));
   // после смерти тело теряет игрока, камера остаётся на нём: ни команд, ни записи о потере камеры
   cmds.length = 0;

@@ -45,6 +45,10 @@ html:not(.ffHasBg) body{background-image:url(tide.svg)}
 .ccModal .ccCamera .ccChip.on{background:#095dcc;color:white;border-color:#095dcc}
 .ccKillRounds .ccChip{display:flex;align-items:center;gap:7px;min-width:60px;justify-content:space-between;padding:6px 8px;font-variant-numeric:tabular-nums}
 .ccKillRounds small{color:inherit;font-weight:700;font-size:11px}
+.ccKillRounds small.multi,.cameraBar .victimCount{background:#095dcc;color:white;border-radius:5px;padding:2px 5px}
+.cameraBar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 12px;border-bottom:1px solid var(--line);font-size:12px}
+.cameraBar button{font-size:12px;padding:6px 9px}
+.ccModal #ccGrouping{min-width:0;width:100%;text-overflow:ellipsis}
 .ccPovNote{font-size:12px;line-height:1.45;color:#354661}
 .events .round{display:flex;align-items:center;gap:8px}
 .events .roundKills{border-radius:5px;font-weight:700;padding:1px 6px;background:#dfeafa;color:#234877;letter-spacing:0}

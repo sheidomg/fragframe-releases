@@ -11,6 +11,11 @@ function mapFolder(value) {
     .replace(/[^\p{L}\d_-]+/gu, '_').slice(0, 48).replace(/^_+|_+$/g, '');
   return !name || /^(con|prn|aux|nul|com\d|lpt\d)$/i.test(name) ? 'Unknown' : name;
 }
+function povSuffix(clip) {
+  if (!clip.victimView) return '';
+  const name = String(clip.povName || '').replace(/[^\p{L}\p{N}_-]+/gu, '_').replace(/^_+|_+$/g, '');
+  return ' - Victim POV - ' + (Array.from(name).slice(0,24).join('') || 'Player');
+}
 // Вторая копия видео на том же диске не нужна: жёсткая ссылка места не занимает.
 async function place(src,dst) {
   await fs.rm(dst,{force:true});
@@ -92,7 +97,7 @@ async function publish(job, session, sources, signal, progress=()=>{}, step=()=>
   for (const src of sources) {
     const round=String(Number(src.clip.round)||0).padStart(2,'0');
     for (const {first,last,tick} of slices(src,fps)) {
-      const title=String(++n).padStart(4,'0')+' - R'+round+(src.clip.full?'':tick==null?' - Clip':' - T'+tick);
+      const title=String(++n).padStart(4,'0')+' - R'+round+(src.clip.full?'':tick==null?' - Clip':' - T'+tick)+povSuffix(src.clip);
       step('Сборка видео '+n+' из '+total);
       await save(title,async tmp=>{
         if (!first && last===src.frames) return place(src.file,tmp);
@@ -154,7 +159,7 @@ async function rescue(session,sources,published,fps) {
     let done=true;
     for (let k=first;k<=n;k++) if (!have.has(String(k).padStart(4,'0'))) done=false;
     if (done) continue;
-    const dst=path.join(session.folder,String(first).padStart(4,'0')+' - R'+String(Number(src.clip.round)||0).padStart(2,'0')+' - Clip.mp4');
+    const dst=path.join(session.folder,String(first).padStart(4,'0')+' - R'+String(Number(src.clip.round)||0).padStart(2,'0')+' - Clip'+povSuffix(src.clip)+'.mp4');
     await place(src.file,dst);
     published.push(dst);
   }

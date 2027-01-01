@@ -42,7 +42,7 @@ function planClip(
     warmup: c.start - specTick,
     actions: [
       { tick: specTick, cmd: `fragframe_spec ${steamId} ${marker}` },
-      { tick: c.start, cmd: `fragframe_start ${marker} ${captureFps} ${c.end}` },
+      { tick: c.start, cmd: `fragframe_start ${marker} ${captureFps} ${c.end} ${steamId}` },
       { tick: c.end, cmd: `mirv_streams record end; host_framerate 0; demo_pause; echo ${marker}_END` },
     ],
   };

@@ -31,9 +31,29 @@ function victimClip(app, event) {
   });
 }
 
+function cameraBar(app){
+  const {clips,selected,player,cameraUndo}=app.state;
+  const undo=cameraUndo?.result===clips;
+  const kills=clips.some(c=>!c.full&&!c.victimView&&c.eventTicks?.length);
+  const victims=clips.filter(c=>c.victimView).length;
+  if(!kills&&!victims)return null;
+  const convert=keep=>app.action(async()=>{
+    const result=await window.ff.victims({file:selected,player,clips,keep});
+    app.setState(s=>s.clips!==clips||s.selected!==selected?null:
+      {clips:result,cameraUndo:{result,original:clips}});
+  });
+  return h('div',{className:'cameraBar'},
+    h('strong',null,'Камера убийств'),
+    victims>0&&h('span',{className:'victimCount'},'Глазами жертв · '+victims),
+    h('div',{className:'spacer'}),
+    kills&&h('button',{className:'onlyVictims',onClick:()=>convert(false)},'Заменить на POV жертв'),
+    kills&&h('button',{className:'bothPovs',onClick:()=>convert(true)},'Добавить POV жертв'),
+    undo&&h('button',{className:'undoPov',onClick:()=>app.setState({clips:cameraUndo.original,cameraUndo:null})},'Отменить смену камеры'));
+}
 class CreateClips extends React.Component{
   constructor(p){super(p);const d=p.demo,s=p.app.state.settings;
     this.state={players:p.player?[p.player]:[],type:'kill',rounds:roundsOf(d),pov:p.mode==='victim'?'enemy':'player',target:'',pre:s.pre??2,post:s.post??2,weapons:null,replace:false,
+      grouping:s.merge===false?'off':s.mergeMode==='round'?'round':'timer',
       mode:p.mode==='full'||!(d.events||[]).length?'full':'moments',who:p.player||d.players?.[0]?.id||'',lead:5,off:[],voice:true,blur:240,
       ...p.app.workspace?.draft('creation'),full:null,fullError:''};}
   componentDidUpdate(_props,prev){
@@ -67,9 +87,15 @@ class CreateClips extends React.Component{
     const num=(k,label)=>h('div',{className:'ccField'},h('label',null,label),h('input',{type:'number',min:k==='pre'?0:1,max:30,step:0.5,value:st[k],onChange:e=>this.setState({[k]:e.target.value===''?'':+e.target.value})}));
     const post=victimView && !(Number.isFinite(st.post)&&st.post>=1&&st.post<=30)?2:st.post;
     const ok=picks.length>0&&Number.isFinite(st.pre)&&Number.isFinite(post)&&st.pre>=0&&st.pre<=30&&post>=1&&post<=30;
-    const create=()=>app.action(async()=>{const options={...app.state.settings,pre:st.pre,post};
+    const create=()=>app.action(async()=>{
+      const prefs={pre:st.pre,post};
+      if(!victimView&&st.type==='kill'){
+        prefs.merge=st.grouping!=='off';
+        if(prefs.merge)prefs.mergeMode=st.grouping;
+      }
+      const options={...app.state.settings,...prefs};
       const clips=await window.ff.planPicks({file:demo.path,picks:picks.map(e=>({tick:e.tick,victim:e.victim})),type:st.type,pov:st.pov,options});
-      app.setState(s=>({settings:{...s.settings,pre:st.pre,post},picked:[],clips:st.replace?clips:appendClips(s.clips,clips),modal:false,tab:'generator',message:'Создано фрагментов: '+clips.length}));});
+      app.setState(s=>({settings:{...s.settings,...prefs},picked:[],clips:st.replace?clips:appendClips(s.clips,clips),modal:false,tab:'generator',message:'Создано фрагментов: '+clips.length}));});
     const mmss=t=>{const x=Math.round(t/64);return Math.floor(x/60)+':'+String(x%60).padStart(2,'0');};
     const isFull=st.mode==='full',full=st.full||[],sel=full.filter(c=>!st.off.includes(c.round));
     const createFull=()=>app.action(async()=>{
@@ -100,13 +126,20 @@ class CreateClips extends React.Component{
           filterVictim&&h('div',{className:'ccField'},h('label',{htmlFor:'victimPick'},'Кого убили'),
             h('select',{id:'victimPick',value:st.target,onChange:e=>this.setState({target:e.target.value})},
               h('option',{value:''},'Все жертвы'),...players.filter(p=>targets.has(p.id)).map(p=>h('option',{key:p.id,value:p.id},p.name)))),
-          head('Раунды',()=>this.setState({rounds}),()=>this.setState({rounds:[]})),
+          head(st.type==='kill'?'Раунды · убийств за раунд':'Раунды',()=>this.setState({rounds}),()=>this.setState({rounds:[]})),
           h('div',{className:'ccChips ccKillRounds'},...rounds.map(n=>chip(st.rounds.includes(n),
-            h(React.Fragment,null,String(n),st.type==='kill'&&h('small',null,(counts.get(n)||0)+'K')),
+            h(React.Fragment,null,String(n),st.type==='kill'&&h('small',{className:counts.get(n)>=3?'multi':''},(counts.get(n)||0)+'K')),
             ()=>this.setState({rounds:toggle(st.rounds,n)}),n))),
           num('pre','Секунд до момента'),victimView
             ? h('div',{className:'ccPovNote'},'Каждая смерть — отдельный клип. Запись заканчивается через 0,25 с после убийства.')
             : num('post','Секунд после момента'),
+          !victimView&&st.type==='kill'&&h('div',{className:'ccField'},
+            h('label',{htmlFor:'ccGrouping'},'Объединение убийств'),
+            h('select',{id:'ccGrouping',value:st.grouping,onChange:e=>this.setState({grouping:e.target.value})},
+              h('option',{value:'timer'},'По времени после убийства'),
+              h('option',{value:'round'},'Три и больше за раунд или два с интервалом до 6 секунд'),
+              h('option',{value:'off'},'Каждое убийство отдельно')),
+            st.grouping==='timer'&&h('small',{className:'ccPovNote'},'Каждое убийство до конца записи запускает отсчёт заново.')),
           head('Оружие',()=>this.setState({weapons:null}),()=>this.setState({weapons:[]})),
           weapons.length?h('div',{className:'ccChips'},...weapons.map(w=>chip(wsel.includes(w),wname(w),()=>this.setState({weapons:toggle(wsel,w)}),w))):h('small',{className:'muted'},'Нет моментов по выбранным игрокам и раундам')]),
           h('label',{className:'check ccCheck'},h('input',{type:'checkbox',checked:st.replace,onChange:e=>this.setState({replace:e.target.checked})}),'Удалить текущие фрагменты'+(app.state.clips?.length?' ('+app.state.clips.length+')':'')),
@@ -114,5 +147,5 @@ class CreateClips extends React.Component{
         h('div',{className:'ccFoot'},h('small',{className:'muted'},isFull?'Раундов: '+sel.length+' · '+mmss(sel.reduce((n,c)=>n+c.end-c.start,0)):'Моментов: '+picks.length),h('div',{className:'spacer'}),
           h('button',{className:'primary',disabled:isFull?!sel.length:!ok,onClick:isFull?createFull:create},isFull?'Добавить раунды':'Создать фрагменты'),h('button',{onClick:onClose},'Отмена'))));}
 }
-window.FFCreateClips={CreateClips,roundsOf,wname,wkey,victimClip};
+window.FFCreateClips={CreateClips,roundsOf,wname,wkey,victimClip,cameraBar};
 })();

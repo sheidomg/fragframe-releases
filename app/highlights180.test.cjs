@@ -45,7 +45,7 @@ test('1280x960 capture to square-pixel 16:9 clips and combined MP4, with audio',
   {skip:!fs.existsSync(ffmpeg)},async t=>{
   const output=fs.mkdtempSync(path.join(os.tmpdir(),'ff-wide-'));
   t.after(()=>fs.rmSync(output,{recursive:true,force:true}));
-  const clips=[{start:256,end:288,round:1},{start:512,end:544,round:2}];
+  const clips=[{start:256,end:288,round:1},{start:512,end:544,round:2,victimView:true,povName:'../Игрок:42?'}];
   const job={...defaults,output,ffmpeg,clips,map:'de_test',resolution:'1280x960',stretch169:true,
     encoder:'cpu',fps:30,captureFps:30,recordAudio:true};
   const session=await createSession(job), sources=[];
@@ -63,6 +63,7 @@ test('1280x960 capture to square-pixel 16:9 clips and combined MP4, with audio',
   }
   const videos=await publish(job,session,sources);
   assert.equal(videos.length,3);
+  assert.equal(path.basename(videos[2]),'0002 - R02 - Clip - Victim POV - Игрок_42.mp4');
   for(const [i,file] of videos.entries()){
     const v=JSON.parse(execFileSync(path.join(path.dirname(ffmpeg),'ffprobe.exe'),[
       '-v','error','-show_streams','-of','json',file],{windowsHide:true})).streams;

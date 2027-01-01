@@ -150,6 +150,7 @@
       !mirv.isPlayingDemo() ||
       mirv.isDemoPaused() ||
       m !== marker ||
+      (args.argC() > 4 && args.argV(4) !== steam) ||
       !confirmed ||
       !target ||
       resolve() !== target ||
