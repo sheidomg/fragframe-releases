@@ -3,7 +3,7 @@ const path=require('node:path');
 const fs=require('node:fs/promises');
 const {randomUUID}=require('node:crypto');
 const {Worker}=require('node:worker_threads');
-const STEAM='persist:steam-fragframe';
+const STEAM='steam-fragframe-memory';
 const HISTORY='https://steamcommunity.com/my/gcpd/730?tab=matchhistorypremier';
 const demo=n=>/\.dem(?:\.(?:bz2|zst|gz))?$/i.test(n);
 function room(value){
@@ -51,15 +51,18 @@ function connect({app,session,BrowserWindow,shell,parent,settings,safe}){
     const ses=session.fromPartition(STEAM);
     ses.setPermissionRequestHandler((_w,_p,cb)=>cb(false));
     const win=new BrowserWindow({parent,width:1120,height:800,autoHideMenuBar:true,title:'Steam · Premier',
-      webPreferences:{partition:STEAM,nodeIntegration:false,contextIsolation:true,sandbox:true}});
+      webPreferences:{partition:STEAM,nodeIntegration:false,contextIsolation:true,sandbox:true,devTools:false,webSecurity:true,allowRunningInsecureContent:false}});
     history=win;
     const send=(info)=>{if(!parent.isDestroyed())parent.webContents.send('premier:update',info);};
     const allowed=value=>{
-      try{const u=new URL(value);return u.protocol==='https:'&&/^(?:steamcommunity\.com|(?:login|store|help)\.steampowered\.com)$/.test(u.hostname)
+      try{const u=new URL(value);if(u.username||u.password||u.port)return false;return u.protocol==='https:'&&/^(?:steamcommunity\.com|(?:login|store|help)\.steampowered\.com)$/.test(u.hostname)
         || ['http:','https:'].includes(u.protocol)&&/^replay[\da-z-]*\.(?:valve\.net|steamcontent\.com)$/i.test(u.hostname)&&demo(u.pathname);}
       catch{return false;}
     };
-    for(const event of ['will-navigate','will-redirect'])win.webContents.on(event,(e,url)=>{if(!allowed(url))e.preventDefault();});
+    for(const event of ['will-navigate','will-redirect'])win.webContents.on(event,(e,url)=>{
+      if(!allowed(url)){e.preventDefault();return;}
+      if(new URL(url).protocol!=='https:'){e.preventDefault();win.webContents.downloadURL(url);}
+    });
     win.webContents.setWindowOpenHandler(({url})=>{
       if(allowed(url)&&demo(new URL(url).pathname))win.webContents.downloadURL(url);
       return {action:'deny'};

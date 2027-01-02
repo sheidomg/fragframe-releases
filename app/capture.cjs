@@ -9,6 +9,7 @@ const defaults = {
   bloom: 0,
   ...require('./grade.cjs').DEFAULTS,
   showAssists: true,
+  compactHud: false,
   panoramaNoBlur: false,
   panoramaNoTextShadow: false,
   recordViewmodel: false,
@@ -255,6 +256,7 @@ const fragmentKeys = [
   'lightningIntensity',
   'lightningInterval',
   'showAssists',
+  'compactHud',
   'panoramaNoBlur',
   'panoramaNoTextShadow',
   'recordViewmodel',
@@ -333,7 +335,7 @@ function validateCapture(j) {
   require('./grade.cjs').validate(j);
   if ('povHudColor' in j && !(Number.isSafeInteger(j.povHudColor) && j.povHudColor >= 0 && j.povHudColor <= 10))
     throw Error('Цвет HUD: 0–10');
-  for (const k of ['showAssists', 'panoramaNoBlur', 'panoramaNoTextShadow', 'recordViewmodel', 'nadeCam', 'stretch169'])
+  for (const k of ['showAssists', 'compactHud', 'panoramaNoBlur', 'panoramaNoTextShadow', 'recordViewmodel', 'nadeCam', 'stretch169'])
     if (k in j && typeof j[k] !== 'boolean') throw Error('Некорректный флаг ' + k);
   for (const [k, a, b] of [
     ['nadeCamDistance', 30, 600],
@@ -431,6 +433,7 @@ function visualCommands(j) {
   validateCapture(j);
   let out = [
     'mp_display_kill_assists ' + Number(j.showAssists !== false),
+    ...(j.compactHud || j.anyCompactHud ? ['hud_scaling '+(j.compactHud?'0.75':'1')] : []),
     ...(j.anyPanorama || j.panoramaNoBlur || j.panoramaNoTextShadow
       ? [
           'mirv_cvar_unhide_all',

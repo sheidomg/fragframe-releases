@@ -17,7 +17,7 @@ const demo={players:[a,b,c].map((id,i)=>({id,name:'ABC'[i]})),events:[
 test('Victim POV tracks each victim separately, even at the same tick',()=>{
   const clips=planPicks(demo,[...demo.events,demo.events[0]],'kill','enemy',options);
   assert.deepEqual(clips.map(c=>[c.povName,c.killerName,c.start,c.end]),[
-    ['B','A',896,1040],['C','A',896,1040],['B','A',3872,4016]]);
+    ['B','A',896,1184],['C','A',896,1184],['B','A',3872,4160]]);
   for (const clip of clips) {
     assert(clip.victimView);
     assert.equal(clipOptions({...defaults,player:a},clip).player,clip.pov);

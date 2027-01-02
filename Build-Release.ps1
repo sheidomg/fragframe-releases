@@ -105,6 +105,8 @@ foreach ($rel in @('tools\hlae\HLAE.exe','tools\hlae\x64\AfxHookSource2.dll','re
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $ico = Join-Path $out 'FragFrame.ico'
 Copy-Item -LiteralPath (Join-Path $project 'brand\FragFrame.ico') -Destination $ico
+& node (Join-Path $project 'tools\seal-release.cjs') (Join-Path $out 'resources')
+if ($LASTEXITCODE -ne 0) {throw 'Integrity signing failed'}
 $archive = Join-Path $work 'Studio.zip'
 [IO.Compression.ZipFile]::CreateFromDirectory($out,$archive,[IO.Compression.CompressionLevel]::Optimal,$false)
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -130,7 +132,7 @@ if ((Test-Path -LiteralPath $updCfg) -and (Test-Path -LiteralPath (Join-Path $pr
     $u = Get-Content -LiteralPath $updCfg -Raw | ConvertFrom-Json
     if ($u.assets) {
         $assetUrl = ($u.assets -replace '\{version\}', $version) + "$name.exe"
-        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Наведи курсор на знак вопроса рядом с настройкой, чтобы узнать, как она влияет на клип. После успешной записи можно поставить от 1 до 5 звёзд и написать, что улучшить. Отправка добровольная. Снижена нагрузка на интерфейс при записи. English: Hover over a question mark for help with a setting. After a successful recording, optionally leave a star rating and a short comment. Frequent render updates now put less load on the interface.'
+        & node (Join-Path $project 'server\tools\release.cjs') $exe $assetUrl 'Клипы от лица жертвы теперь захватывают до 2,5 секунды после смерти. Добавлены компактный HUD, подсказки у настроек и добровольная оценка после записи. Усилена проверка файлов и защита окна Steam. English: Victim clips include up to 2.5 seconds after death. Added compact HUD, tooltips, optional ratings, file verification and stricter Steam login controls.'
         if ($LASTEXITCODE -ne 0) { throw 'Не удалось подписать манифест обновления' }
         Write-Host "   Обновление: загрузи $name.exe и latest.json в релиз v$version"
     }

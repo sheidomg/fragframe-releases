@@ -1,6 +1,10 @@
 'use strict';
 // Русский текст интерфейса → английский. {} — подставляемое значение, порядок значений не меняется.
 (root=>{const EN={
+'Не удалось скопировать ID':'Could not copy ID',
+'УБИЛ':'KILLED BY',
+'Компактный HUD':'Compact HUD',
+'Установка повреждена или скопирована. Запусти официальный установщик FragFrame заново.':'Installation damaged or copied. Run the official FragFrame installer again.',
 'Отзывы после записи':'Post-render feedback',
 'Всего оценок · {}':'Ratings · {}',
 'Последние комментарии (до 100)':'Recent comments (up to 100)',
@@ -51,7 +55,7 @@
 'Кого убили':'Victim',
 'Все жертвы':'All victims',
 'Камера':'Camera',
-'Каждая смерть — отдельный клип. Запись заканчивается через 0,25 с после убийства.':'Each death gets its own clip, ending 0.25 seconds after the kill.',
+'На каждую смерть отдельный клип. Для падения и карточки убийцы оставляем до 2,5 с после смерти.':'Each death gets its own clip. Up to 2.5 seconds after death show the fall and killer card.',
 'Растянуть до 16:9':'Stretch to 16:9',
 'Размер готового видео':'Output resolution',
 'Рабочая сессия восстановлена':'Session restored',

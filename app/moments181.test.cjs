@@ -30,7 +30,7 @@ test('Switching a series to victim POV uses each individual lead-in and retains 
   clips[0].overrides={recordAudio:true};
   const original = structuredClone(clips), full = {full:true,round:2};
   const switched = victimClips(demo,[...clips,full],ids[0],false);
-  assert.deepEqual(switched.slice(0,5).map(c=>[c.pov,c.start,c.end]),events.map(e=>[e.victim,e.tick-640,e.tick+16]));
+  assert.deepEqual(switched.slice(0,5).map(c=>[c.pov,c.start,c.end]),events.map(e=>[e.victim,e.tick-640,e.tick+160]));
   assert.deepEqual(switched[2].overrides,clips[0].overrides);
   assert.equal(switched.at(-1),full);
   assert.deepEqual(clips,original);

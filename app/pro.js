@@ -10,7 +10,7 @@ class Page extends React.Component{constructor(p){super(p);this.state={st:null,k
   buy=()=>this.run('buy',async()=>{await window.ff.license.buy(this.state.plan,this.state.email);this.setState({msg:'Страница оплаты открыта в браузере. После оплаты ключ активируется здесь автоматически и придёт вам на почту.'});this.startPoll();});
   startPoll(){clearInterval(this.t);this.setState({waiting:true});let n=0;this.t=setInterval(async()=>{if(++n>180){clearInterval(this.t);this.setState({waiting:false});return;}
     try{const r=await window.ff.license.poll();if(r.status==='paid'){clearInterval(this.t);this.setState({waiting:false,msg:'Оплата получена — Pro активирован'});this.load();}else if(r.status==='none'){clearInterval(this.t);this.setState({waiting:false});}}catch{}},10000);}
-  copy=()=>{navigator.clipboard?.writeText(this.state.st.device);this.setState({msg:'ID компьютера скопирован'});};
+  copy=async()=>{try{await window.ff.copyId('device');this.setState({msg:'ID компьютера скопирован'});}catch(e){this.setState({msg:e.message});}};
   render(){const {st,busy,err,msg}=this.state;if(!st)return h('div',{className:'proPage'},err?h('div',{className:'proErr'},err):'Загрузка…');const F=st.free;
     return h('div',{className:'proPage'},
       h('div',{className:'proHead'},h('h2',null,'FragFrame ',h('b',null,'Pro')),

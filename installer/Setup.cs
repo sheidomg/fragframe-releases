@@ -154,7 +154,14 @@ public static class Package {
                 @"resources\mirv-pov\AfxHookSource2.dll",@"resources\reshade\ReShade64.dll",@"resources\demotools2\DemoTools2.dll",
                 FFDir+@"\bin\ffmpeg.exe",FFDir+@"\bin\ffprobe.exe"})
                 if(!File.Exists(Path.Combine(stage,item)))throw new InvalidDataException(L.T("Отсутствует ","Missing ")+item);
-            Directory.Move(stage,dest);
+            // Register only this installation in the current Windows profile.
+            string registry=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"FragFrameStudio","installations");
+            Directory.CreateDirectory(registry);
+            File.WriteAllText(Path.Combine(stage,"resources","install.id"),id);
+            string receipt=Path.Combine(registry,id);
+            File.WriteAllText(receipt,Path.GetFullPath(dest));
+            try { Directory.Move(stage,dest); }
+            catch { File.Delete(receipt); throw; }
             report(100,L.T("Установка завершена","Installation complete"));
             return Path.Combine(dest,Product+".exe");
         } finally {

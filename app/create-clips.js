@@ -131,7 +131,7 @@ class CreateClips extends React.Component{
             h(React.Fragment,null,String(n),st.type==='kill'&&h('small',{className:counts.get(n)>=3?'multi':''},(counts.get(n)||0)+'K')),
             ()=>this.setState({rounds:toggle(st.rounds,n)}),n))),
           num('pre','Секунд до момента'),victimView
-            ? h('div',{className:'ccPovNote'},'Каждая смерть — отдельный клип. Запись заканчивается через 0,25 с после убийства.')
+            ? h('div',{className:'ccPovNote'},'На каждую смерть отдельный клип. Для падения и карточки убийцы оставляем до 2,5 с после смерти.')
             : num('post','Секунд после момента'),
           !victimView&&st.type==='kill'&&h('div',{className:'ccField'},
             h('label',{htmlFor:'ccGrouping'},'Объединение убийств',window.FFHint('Объединение убийств')),

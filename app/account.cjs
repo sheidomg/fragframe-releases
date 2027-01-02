@@ -3,6 +3,15 @@
 // и хранится зашифрованным (safeStorage). В приложение попадают только SteamID64, ник и аватар — пароль Steam вводится на сайте Steam.
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const ALLOWED_HOSTS=/^(steamcommunity\.com|store\.steampowered\.com|login\.steampowered\.com|help\.steampowered\.com|[a-z0-9-]+\.steamstatic\.com|[a-z0-9-]+\.akamaihd\.net)$/i;
+function loginUrl(value,base) {
+  try{
+    const u=new URL(value);
+    if(u.protocol!=='https:'||u.port||u.username||u.password)return false;
+    if(u.origin===new URL(base).origin)
+      return ['/auth/steam','/auth/steam/callback','/auth/done'].includes(u.pathname);
+    return /^(steamcommunity\.com|(?:login|store|help)\.steampowered\.com)$/i.test(u.hostname);
+  }catch{return false;}
+}
 function create({dir,server,electron,fetchImpl=globalThis.fetch}){
   const file=path.join(dir,'account.bin');const base=String(server||'').replace(/\/$/,'');let cache=null,cacheAt=0;
   const {safeStorage,BrowserWindow}=electron||{};
@@ -28,9 +37,14 @@ function create({dir,server,electron,fetchImpl=globalThis.fetch}){
     try{const m=await api('/me');if(!/^\d{17}$/.test(m.steamid))throw Error('bad');cache={steamid:m.steamid,name:String(m.name||'').slice(0,64),admin:m.admin===true,avatar:m.avatar?await avatarData(m.avatar):''};cacheAt=Date.now();return {configured:true,user:cache};}
     catch(e){return {configured:true,user:null,error:e.message};}}
   function login(parent){if(!base)throw Error('Сервер FragFrame не подключён');const state=crypto.randomBytes(18).toString('base64url');const done=base+'/auth/done?state='+state+'#token=';
-    return new Promise((resolve,reject)=>{const w=new BrowserWindow({width:900,height:760,parent,modal:!!parent,title:'Вход через Steam',autoHideMenuBar:true,webPreferences:{partition:require('./matches.cjs').STEAM,sandbox:true,contextIsolation:true,nodeIntegration:false,javascript:true}});
+    if(!loginUrl(base+'/auth/steam',base))return Promise.reject(Error('HTTPS required'));
+    return new Promise((resolve,reject)=>{const w=new BrowserWindow({width:900,height:760,parent,modal:!!parent,title:'Вход через Steam',autoHideMenuBar:true,webPreferences:{partition:require('./matches.cjs').STEAM,sandbox:true,contextIsolation:true,nodeIntegration:false,javascript:true,devTools:false,webSecurity:true,allowRunningInsecureContent:false}});
       let finished=false,completing=false;const finish=(err,val)=>{if(finished)return;finished=true;if(!w.isDestroyed())w.close();err?reject(err):resolve(val);};
-      const allowed=u=>{try{const x=new URL(u);return x.protocol==='https:'&&(x.origin===new URL(base).origin||ALLOWED_HOSTS.test(x.hostname));}catch{return false;}};
+      const allowed=u=>loginUrl(u,base);
+      const wc=w.webContents,ses=wc.session;
+      const denyDownload=(event,_item,contents)=>{if(contents===wc)event.preventDefault();};
+      ses?.on?.('will-download',denyDownload);
+      w.on('closed',()=>ses?.removeListener?.('will-download',denyDownload));
       const onNav=(e,u)=>{
         if(u.startsWith(done)){
           e?.preventDefault?.();
@@ -45,7 +59,7 @@ function create({dir,server,electron,fetchImpl=globalThis.fetch}){
           }catch(err){finish(err);}
           return;
         }
-        if(!allowed(u)){e?.preventDefault?.();}};
+        if(!allowed(u)||u.startsWith(base+'/auth/done')){e?.preventDefault?.();}};
       w.webContents.on('will-navigate',onNav);w.webContents.on('will-redirect',onNav);w.webContents.on('did-navigate',(e,u)=>onNav(null,u));
       w.webContents.on('did-navigate-in-page',(e,u,main)=>{if(main)onNav(null,u);});
       w.webContents.session?.setPermissionRequestHandler((_w,_p,cb)=>cb(false));
@@ -58,4 +72,4 @@ function create({dir,server,electron,fetchImpl=globalThis.fetch}){
   async function adminErrorsText(days=3){await admin();return api('/errors?format=md&days='+period(days),{},'text');}
   async function adminFixed(fp,fixed){await admin();return api('/errors',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({fp:String(fp),fixed:!!fixed})});}
   return {get,login,logout,adminStats,adminErrors,adminErrorsText,adminFixed};}
-module.exports={create};
+module.exports={create,loginUrl};

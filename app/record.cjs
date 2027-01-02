@@ -43,6 +43,11 @@ function clipOptions(j, c) {
     throw Error('Камера жертвы не совпадает с событием. Создай фрагмент заново.');
   const x = { ...j, player: c.pov || j.player };
   Object.assign(x, pickFragment(c.overrides));
+  // With the full POV HUD CS2 already draws the killer, weapon and avatar.
+  if(c.victimView && !wantsPov(x) && x.povDeathFeedback!==false && hudModeOf(x)!=='none' && Number.isSafeInteger(c.eventTicks?.[0])) {
+    x.killerCard={name:x.playerNames?.[c.killer]||c.killerName,death:(c.eventTicks[0]-c.start)/64,
+      tail:(c.end-c.eventTicks[0])/64};
+  }
   if (c.stream === true || (c.continuous && c.end - c.start >= 20 * 64)) x.stream = true;
   validateCapture(x);
   return x;
@@ -145,10 +150,24 @@ async function files(dir) {
   return out;
 }
 // Водяной знак FragFrame Free: фиксированный текст, системный шрифт (без пользовательских строк в фильтре)
-function watermarkFilter() {
+function fontOption() {
   const fd = path.join(process.env.WINDIR || 'C:\\Windows', 'Fonts');
   const f = ['segoeuib.ttf', 'arialbd.ttf', 'arial.ttf'].map((n) => path.join(fd, n)).find((x) => fs.existsSync(x));
-  const ff = f ? "fontfile='" + f.replace(/\\/g, '/').replace(/:/g, '\\:') + "':" : '';
+  return f ? "fontfile='" + f.replace(/\\/g, '/').replace(/:/g, '\\:') + "':" : '';
+}
+function killerFilter(j) {
+  const c=j.killerCard;
+  if(!c||!Number.isFinite(c.death)||!Number.isFinite(c.tail)||c.death<0||c.tail<=0)return '';
+  // Names in downloaded demos are untrusted. Keep them out of filter syntax.
+  const name=Array.from(String(c.name||'').replace(/[^\p{L}\p{M}\p{N}_. -]/gu,' ').replace(/ +/g,' ').trim()).slice(0,26).join('');
+  if(!name)return '';
+  const when=(c.death+Math.min(.55,c.tail/4)).toFixed(4);
+  const label=(j.language==='en'?'KILLED BY  ':'УБИЛ  ')+name;
+  return 'drawtext='+fontOption()+"text='"+label+"':expansion=none:fontsize=h/34:fontcolor=white:"+
+    "box=1:boxcolor=0x101923@0.88:boxborderw=10|18|10|18:x=(w-tw)/2:y=h*0.815-th/2:enable='gte(t,"+when+")'";
+}
+function watermarkFilter() {
+  const ff=fontOption();
   return (
     'drawtext=' +
     ff +
@@ -239,6 +258,8 @@ async function encode(j, dir, log, signal) {
     const scale = outputSize(j)===j.resolution ? '' : outputSize(j).replace('x',':')+':';
     // Без явной матрицы HD-видео кодируется как BT.601, а плеер читает BT.709: цвета уходят
     vf.push('scale='+scale+'out_color_matrix=bt709:out_range=tv:flags=lanczos+accurate_rnd+full_chroma_int', 'format=yuv420p','setsar=1');
+    const tag=killerFilter(j);
+    if(tag)vf.push(tag);
     if (j.watermark) vf.push(watermarkFilter());
     args.push('-vf', vf.join(','));
   }
@@ -489,6 +510,7 @@ async function run(j, report, signal) {
     anyDepth: j.clips.some((c) => clipOptions(j, c).recordDepth),
     ...scene.flags(j.clips.map((c) => clipOptions(j, c))),
     anyViewmodel: j.clips.some((c) => clipOptions(j, c).recordViewmodel),
+    anyCompactHud: j.clips.some(c=>clipOptions(j,c).compactHud),
     anyPanorama: j.clips.some((c) => {
       const o = clipOptions(j, c);
       return o.panoramaNoBlur || o.panoramaNoTextShadow;
@@ -765,14 +787,13 @@ async function run(j, report, signal) {
         let a = tail.split(/\r?\n/);
         tail = a.pop();
         if (tail.length > 1024 * 1024) tail = '';
+        if(logFile && a.length) {
+          try { fs.appendFileSync(logFile,a.map(l=>'CS2: '+l.trim()+'\n').join('')); } catch {}
+        }
         for (const l of a) {
           lines.push(l.trim());
           if (l.includes('[mirv_pov_hud] colour: cl_hud_color')) colorConfirmed = true;
           if (clipLog && /^(FRAGFRAME_|mirv_pov |\[mirv_pov_hud\]|AFXERROR|\[fatal\])/.test(l.trim())) clipLog.push(l.trim());
-          if (logFile)
-            try {
-              fs.appendFileSync(logFile, 'CS2: ' + l.trim() + '\n');
-            } catch {}
           if (/AFXERROR|unknown command|FRAGFRAME_/i.test(l)) report({ log: l.trim() });
         }
         if (lines.length > 10000) lines = lines.slice(-5000);
@@ -789,8 +810,8 @@ async function run(j, report, signal) {
         while (Date.now() < end) {
           for (let k = lines.length - 1; k >= 0 && k >= lines.length - 400; k--) {
             const l = lines[k];
-            if (l.startsWith(m + '_STATUS ')) {
-              const [, pl, pa, t] = l.split(/\s+/);
+            if (l.includes(m + '_STATUS ') && !l.includes('echo ')) {
+              const [, pl, pa, t] = l.slice(l.indexOf(m)).split(/\s+/);
               const r = { playing: pl === '1', paused: pa === '1', tick: Number(t) };
               if (Number.isFinite(r.tick)) stageTick = r.tick;
               return r;
@@ -837,9 +858,10 @@ async function run(j, report, signal) {
         log('Ждём загрузки CS2 и скрипта FRAGFRAME', 'script.load');
         {
           const end = Date.now() + 180000;
+          let retryAt=Date.now()+15000;
           while (
             Date.now() < end &&
-            !lines.includes('FRAGFRAME_SCRIPT_READY') &&
+            !scriptReady(lines) &&
             !lines.some((l) => /Unknown command 'mirv_script_load'/.test(l))
           ) {
             check();
@@ -849,10 +871,14 @@ async function run(j, report, signal) {
                   ? 'Steam не запущен. Открой Steam, войди в аккаунт и повтори запись'
                   : 'CS2 закрылся во время запуска',
               );
+            if(Date.now()>=retryAt){
+              send('mirv_script_load ' + quote(path.join(__dirname, 'fragframe_spec.js')));
+              retryAt=Infinity;
+            }
             await wait(250);
           }
         }
-        if (!lines.includes('FRAGFRAME_SCRIPT_READY')) {
+        if (!scriptReady(lines)) {
           if (lines.some((l) => /Unknown command 'mirv_script_load'/.test(l)))
             throw Error(
               'Хук HLAE не загрузился в CS2' +
@@ -908,7 +934,8 @@ async function run(j, report, signal) {
           log(cmd);
           send(cmd);
         }
-        await warmSkins(j.clips[first].start, { seek: seekPaused, send, wait, log });
+        if (!session.recovery || j.clips.slice(first, stop).some(c=>clipOptions(j,c).skins))
+          await warmSkins(j.clips[first].start, { seek: seekPaused, send, wait, log });
         let samplerCreated = false;
         const streams = new Set(),
           streamCreated = new Set();
@@ -1171,6 +1198,14 @@ async function run(j, report, signal) {
           outputs.push(output);
           sources.push({file:output,clip:c,frames:vr.frames,audio:vr.hasAudio,voices:!!j.separateVoices&&!!voiceTracks,sidecars:clipExtras,overlay:buttons?path.join(dir,'input_overlay.mov'):null});
         };
+        const settleEncoding = async () => {
+          // A paused CS2 can saturate the GPU while NVENC finishes the queue.
+          // This session has an isolated profile. Restore before any retake.
+          const limit = !closed && finish.busy() && j.encoder === 'nvenc';
+          if (limit) { try { send('fps_max 30'); } catch {} }
+          try { await finish.settle(); }
+          finally { if (limit && !closed) { try { send('fps_max 0'); } catch {} } }
+        };
         try {
           for (let i = first; i < stop; i++) {
             let err = null;
@@ -1209,7 +1244,7 @@ async function run(j, report, signal) {
           }
         } finally {
           report({ phase: 'encoding' });
-          await finish.settle();
+          await settleEncoding();
         }
         // Клипы, которые не прошли проверку после записи: ещё одна попытка, пока CS2 открыта
         for (let k = 0; k < finish.redo.length; k++) {
@@ -1226,7 +1261,7 @@ async function run(j, report, signal) {
             if (signal.aborted) throw e;
             failed.push({ clip: i + 1, error: e.message });
           }
-          await finish.settle();
+          await settleEncoding();
         }
       } catch(e) {
         // The per-clip loop handles failures after preparation. Recover a connection
@@ -1357,6 +1392,9 @@ async function holdSeek({ tick, limit, send, status, wait, log = () => {}, tries
 }
 // Первая перемотка после запуска CS2 иногда оставляет оружие без скина и наклеек, и он не появляется, пока игра
 // не покажет другое место демки. Поэтому до первого клипа ненадолго включаем другой момент.
+function scriptReady(lines) {
+  return lines.some(line=>line.endsWith('FRAGFRAME_SCRIPT_READY') && !line.includes('echo '));
+}
 async function warmSkins(start, { seek, send, wait, log = () => {}, ms = 3000 }) {
   const tick = Math.max(64, Math.round(start / 3));
   try {
@@ -1550,12 +1588,21 @@ async function preview(j, log = () => {}) {
       throw Error(message);
     };
     send('mirv_script_load ' + quote(path.join(__dirname, 'fragframe_spec.js')));
-    await until(() => lines.includes('FRAGFRAME_SCRIPT_READY'), 180000, 'Скрипт POV не загружен');
+    let retryAt=Date.now()+15000;
+    await until(() => {
+      if(scriptReady(lines))return true;
+      if(Date.now()>=retryAt){
+        send('mirv_script_load ' + quote(path.join(__dirname, 'fragframe_spec.js')));
+        retryAt=Infinity;
+      }
+      return false;
+    }, 180000, 'Скрипт POV не загружен');
     const status = async () => {
       const m = 'FRAGFRAME_' + crypto.randomBytes(6).toString('hex');
       send('fragframe_status ' + m);
-      await until(() => lines.some((l) => l.startsWith(m + '_STATUS ')), 30000, 'CS2 не ответила на запрос состояния');
-      const [, pl, pa, t] = lines.find((l) => l.startsWith(m + '_STATUS ')).split(/\s+/);
+      const read=()=>lines.find(l=>l.includes(m+'_STATUS ')&&!l.includes('echo '));
+      await until(read, 30000, 'CS2 не ответила на запрос состояния');
+      const [, pl, pa, t] = read().slice(read().indexOf(m)).split(/\s+/);
       return { playing: pl === '1', paused: pa === '1', tick: Number(t) };
     };
     send('demo_ui_mode 0');
@@ -1729,6 +1776,8 @@ module.exports = {
   encodeViewmodel,
   probe,
   watermarkFilter,
+  killerFilter,
+  scriptReady,
   waitClosed,
   run,
   validate,

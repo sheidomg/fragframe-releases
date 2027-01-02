@@ -1,4 +1,13 @@
 'use strict';
+if (require('electron').app.isPackaged) {
+  try {
+    require('./integrity.cjs').verify(require('node:path').dirname(process.execPath),process.env.LOCALAPPDATA);
+  } catch {
+    require('electron').dialog.showErrorBox('FragFrame','Установка повреждена или скопирована. Запусти официальный установщик FragFrame заново.');
+    require('electron').app.exit(1);
+    return;
+  }
+}
 // Нативный парсер демок (Rust/rayon) по умолчанию занимает все ядра и подвешивает ПК при импорте: ограничиваем пул (задаётся до первого парсинга).
 if(!process.env.RAYON_NUM_THREADS)process.env.RAYON_NUM_THREADS=String(Math.max(2,Math.min(4,Math.floor(require('node:os').cpus().length/4))));
 const {app,BrowserWindow,ipcMain,dialog,shell,session}=require('electron');const path=require('node:path'),fs=require('node:fs'),os=require('node:os');const parserProcess=require('./parser-process.cjs');const {run,validate,preview}=require('./record.cjs');const {plan,clipWindow,fullRounds}=require('./model.cjs');const cap=require('./capture.cjs');
@@ -71,7 +80,7 @@ emit();try{syncSkies(j.hlae);const pj=lic().prepareJob(j,m=>report({log:m}));j.o
 }}}finally{controller=null;sweepLeftovers();try{fs.rmSync(recLock(),{force:true});}catch{}emit();}}
 // Подсказки человеку, а не поломки: в отчёт об ошибках не идут
 const EXPECTED=new Set(['NO_KEY','BAD_KEY','FORBIDDEN','NOT_FOUND','RATE','NETWORK']);
-const safe=(channel,fn)=>ipcMain.handle(channel,async(e,...args)=>{if(e.sender!==win.webContents)throw Error('Invalid sender');try{return {ok:true,value:await fn(...args)}}catch(x){if(!/^(license|account|admin|telemetry|steam|error):|^update:check/.test(channel)&&!/fetch failed|ENOTFOUND|ECONNRE|ETIMEDOUT|EAI_AGAIN|aborted/i.test(String(x?.message)+' '+x?.cause?.code))if(EXPECTED.has(x?.code)||/^(Закрой CS2|Сначала останови)/.test(x?.message||''))actionErrors.add(x.message);else sendError('action',channel,x);return {ok:false,error:x.message||String(x)}}});
+const safe=(channel,fn)=>ipcMain.handle(channel,async(e,...args)=>{if(e.sender!==win.webContents || e.senderFrame!==win.webContents.mainFrame)throw Error('Invalid sender');try{return {ok:true,value:await fn(...args)}}catch(x){if(!/^(license|account|admin|telemetry|steam|error):|^update:check/.test(channel)&&!/fetch failed|ENOTFOUND|ECONNRE|ETIMEDOUT|EAI_AGAIN|aborted/i.test(String(x?.message)+' '+x?.cause?.code))if(EXPECTED.has(x?.code)||/^(Закрой CS2|Сначала останови)/.test(x?.message||''))actionErrors.add(x.message);else sendError('action',channel,x);return {ok:false,error:x.message||String(x)}}});
 // Одна копия приложения. Если открыта копия из ДРУГОЙ папки установки (старая версия), новая версия закрывает её и запускается сама —
 // иначе после установки обновления продолжала работать старая версия. Идущую запись не прерываем.
 const myExe=path.resolve(process.execPath).toLowerCase(),recLock=()=>path.join(app.getPath('userData'),'recording.lock');
@@ -90,7 +99,7 @@ if(!gotLock&&app.isPackaged&&!sameRunning()){let rec=0;try{rec=Number(fs.readFil
   }
 }
 if(!gotLock){app.quit();}
-app.on('second-instance',(e,argv,cwd,data)=>{if(data&&typeof data.exe==='string'&&data.exe!==myExe&&app.isPackaged){if(active){win?.webContents.send('queue:update',{queue,active,log:[...log,new Date().toLocaleTimeString()+'  Установлена новая версия FragFrame — она откроется после окончания записи']});return;}app.exit(0);return;}if(win){if(win.isMinimized())win.restore();win.focus();}});app.whenReady().then(()=>{if(!gotLock)return;settings=readSettings();try{queue=JSON.parse(fs.readFileSync(path.join(path.dirname(cfg()),'queue-v06.json'),'utf8')).map(cap.migrateJob).map(j=>j.status==='running'?{...j,status:'stopped',error:'Приложение было закрыто во время записи'}:j);}catch{}const area=require('electron').screen.getPrimaryDisplay().workAreaSize;win=new BrowserWindow({width:Math.min(1420,area.width),height:Math.min(940,area.height),show:false,icon:path.join(__dirname,'brand','FragFrame.ico'),minWidth:Math.min(920,area.width),minHeight:Math.min(590,area.height),frame:false,backgroundColor:'#f6f9ff',title:'FragFrame',autoHideMenuBar:true,webPreferences:{additionalArguments:[...(settings.launchMotion===false?['--ff-quiet-start']:[]),'--ff-lang='+settings.language,'--ff-version='+require('./package.json').version],preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:process.env.FRAGFRAME_HEADLESS!=='1'}});if(process.platform==='win32'&&app.isPackaged){
+app.on('second-instance',(e,argv,cwd,data)=>{if(data&&typeof data.exe==='string'&&data.exe!==myExe&&app.isPackaged){if(active){win?.webContents.send('queue:update',{queue,active,log:[...log,new Date().toLocaleTimeString()+'  Установлена новая версия FragFrame — она откроется после окончания записи']});return;}app.exit(0);return;}if(win){if(win.isMinimized())win.restore();win.focus();}});app.whenReady().then(()=>{if(!gotLock)return;settings=readSettings();try{queue=JSON.parse(fs.readFileSync(path.join(path.dirname(cfg()),'queue-v06.json'),'utf8')).map(cap.migrateJob).map(j=>j.status==='running'?{...j,status:'stopped',error:'Приложение было закрыто во время записи'}:j);}catch{}const area=require('electron').screen.getPrimaryDisplay().workAreaSize;win=new BrowserWindow({width:Math.min(1420,area.width),height:Math.min(940,area.height),show:false,icon:path.join(__dirname,'brand','FragFrame.ico'),minWidth:Math.min(920,area.width),minHeight:Math.min(590,area.height),frame:false,backgroundColor:'#f6f9ff',title:'FragFrame',autoHideMenuBar:true,webPreferences:{devTools:!app.isPackaged,additionalArguments:[...(settings.launchMotion===false?['--ff-quiet-start']:[]),'--ff-lang='+settings.language,'--ff-version='+require('./package.json').version],preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false,sandbox:true,backgroundThrottling:process.env.FRAGFRAME_HEADLESS!=='1'}});if(process.platform==='win32'&&app.isPackaged){
   // Значок из маленького .ico: на exe в 240 МБ панель задач иногда не успевает и показывает пустой лист
   const ico=path.join(path.dirname(process.execPath),'FragFrame.ico');
   win.setAppDetails({appId:'FragFrame.Desktop',appIconPath:fs.existsSync(ico)?ico:process.execPath,appIconIndex:0,
@@ -130,6 +139,11 @@ safe('demo:replay',async({file,round})=>{const d=demos.get(file);if(!d)throw Err
   if(replays.size>=12)replays.delete(replays.keys().next().value);replays.set(key,result);return result;});
 let fstore=null;const fs_=()=>fstore||(fstore=faceit.store(app.getPath('userData'),require('electron').safeStorage));
 const matches=require('./matches.cjs');
+if(app.isPackaged){
+  const legacy=session.fromPartition('persist:steam-fragframe');
+  legacy.clearStorageData().then(()=>legacy.clearCache()).catch(()=>boot('Steam storage cleanup failed'));
+}
+session.fromPartition(matches.STEAM).setPermissionCheckHandler(()=>false);
 matches.connect({app,session,BrowserWindow,shell,parent:win,settings:()=>settings,safe});
 safe('faceit:room',async value=>openRoom(matches.room(value)));
 safe('faceit:status',()=>({...fs_().status(),builtIn:!!faceit.builtinKey()}));
@@ -188,6 +202,12 @@ safe('ui:bg:choose',async()=>{const r=await dialog.showOpenDialog(win,{propertie
 safe('ui:bg:clear',()=>{const f=bgFile();if(f)fs.rmSync(f,{force:true});return true;});
 // --- небеса: каталог 146 (как в CS.CHRONO), оригиналы с GameBanana для личного использования, импорт готовых материалов ---
 const skyLib=require('./sky.cjs');let skies_;const skyRoot=()=>path.join(app.getPath('userData'),'skies');
+safe('copy:id',async kind=>{
+  const id=kind==='steam'?(await acc().get()).user?.steamid:kind==='device'?lic().deviceId():'';
+  if(!/^(?:[0-9]{17}|[a-f0-9]{32})$/.test(id||''))throw Error('Не удалось скопировать ID');
+  require('electron').clipboard.writeText(id);
+  return true;
+});
 safe('license:status',()=>{lic().checkRevoked().catch(()=>{});return {...lic().status(),usage:lic().usage(),pending:lic().pending()};});
 safe('license:activate',key=>{if(typeof key!=='string'||key.length>3000)throw Error('Неверный ключ');return lic().activate(key);});
 safe('license:deactivate',()=>lic().deactivate());

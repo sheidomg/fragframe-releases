@@ -136,7 +136,9 @@ function planPicks(d, picks, type, pov, options) {
       continue;
     }
     if (victimView) {
-      const [c] = plan([e],opts);
+      // Capture the fall and death panel before the spectator hand-off.
+      // plan() clamps both the capture and the exported event window to the round.
+      const [c] = plan([e],{...opts,post:2.5});
       if (c) out.push(clipWindow({ ...c, pov:id, povName:names.get(id), victimView:true,
         killer:e.attacker, killerName:names.get(e.attacker) || e.attackerName }, d, id));
     } else {
@@ -204,7 +206,7 @@ function clipWindow(c, d, player) {
   for (const e of d.deaths || []) if (e.id === who && e.tick >= first && e.tick < death) death = e.tick;
   if (death === c.end) return c;
   if (death < last) throw Error('Выбранный игрок погиб до последнего события. Раздели фрагменты или смени POV.');
-  return { ...c, end: Math.min(c.end, death + 16), cutOnDeath: death };
+  return { ...c, end: Math.min(c.end, death + (c.victimView ? 160 : 16)), cutOnDeath: death };
 }
 // Весь матч игрока: от конца закупки до смерти. Выживший виден до конца раунда и ещё SURVIVED тиков.
 const FALL = 128,

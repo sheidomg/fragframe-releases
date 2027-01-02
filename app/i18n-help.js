@@ -2,6 +2,7 @@
 // Context help uses the original control label, independent of the UI language.
 (()=>{
   const entries=[
+    ["Компактный HUD","Уменьшает весь HUD вместе с лентой убийств до 75%. Для ещё более короткой строки отключи показ ассистов.","Shrinks the HUD including the kill feed to 75%. Turn off assists for shorter notices."],
     ["Поиск матчей по нику","Для поиска по нику нужен ключ FACEIT Data API. Если есть ссылка на матч, начни с импорта по ссылке.","Nickname search requires a FACEIT Data API key. If you have a match URL, try importing it first."],
     ["У меня есть отдельный токен Downloads API","Включи, только если FACEIT выдал отдельный токен скачивания. Не публикуй его и не добавляй в отзывы.","Only enable if FACEIT issued a separate download token. Keep it private and out of feedback."],
     ["Импорт по ссылке на матч","Вставь ссылку на комнату FACEIT. Если скачивание недоступно, можно открыть уже скачанную демку.","Paste a FACEIT match room link. If downloading is unavailable, you can import a local demo."],
